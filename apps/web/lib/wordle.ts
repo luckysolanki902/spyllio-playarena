@@ -1,14 +1,14 @@
 import type { LetterFeedback } from '@playarena/shared';
-import WORDS from './words';
+import WORDS, { ANSWERS } from './words';
 
-const WORD_SET = new Set(WORDS.map((w) => w.toLowerCase()));
+const WORD_SET = new Set(WORDS);
 
 export function getRandomWord(): string {
-  return WORDS[Math.floor(Math.random() * WORDS.length)].toLowerCase();
+  return ANSWERS[Math.floor(Math.random() * ANSWERS.length)].toLowerCase();
 }
 
 export function isValidWord(word: string): boolean {
-  return WORD_SET.has(word.toLowerCase());
+  return word.length === 5 && WORD_SET.has(word.toLowerCase());
 }
 
 export function getFeedback(guess: string, target: string): LetterFeedback[] {
@@ -68,7 +68,7 @@ export function getKeyboardState(
 export function getBotSuggestions(
   guesses: Array<{ word: string; feedback: LetterFeedback[] }>,
 ): { suggestions: string[]; remaining: number; reasoning: string } {
-  let candidates = WORDS.map((w) => w.toLowerCase());
+  let candidates = ANSWERS;
 
   for (const { word, feedback } of guesses) {
     candidates = candidates.filter((c) => {
