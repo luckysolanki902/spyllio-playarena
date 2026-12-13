@@ -5,7 +5,7 @@ This repo is already wired for auto-deploys on pushes to `main`.
 ## Production Targets
 
 - Frontend: Vercel project `spyllio`
-- Frontend URL: `https://spyllio.vercel.app`
+- Frontend URL: `https://play.luckysolanki.com`
 - Backend: Render service `spyllio-server`
 - Backend URL: `https://spyllio-server.onrender.com`
 
@@ -13,16 +13,14 @@ This repo is already wired for auto-deploys on pushes to `main`.
 
 - Vercel auto-deploys the frontend from this repo to production on pushes to `main`.
 - Render auto-deploys the backend service `srv-d6vsddk50q8c739r6hc0` on pushes to `main`.
-- Verified on `2026-03-22`:
-  - Vercel marked deployment `dpl_BVWJpjgHcu2RaSZbfQaEK9o46PcS` ready for commit `f4a6814a0c6605d95fe9a6b0f7faaa5f9e013957`
-  - Render marked deploy `dep-d7025i49c44c738p7q80` live for commit `f4a6814a0c6605d95fe9a6b0f7faaa5f9e013957`
+- Both NEXT_PUBLIC_API_URL and NEXT_PUBLIC_SOCKET_URL must point to the backend URL at build time.
 
 ## Verify A Deploy
 
 ```bash
 vercel ls spyllio
 vercel ls spyllio -m githubCommitSha=<commit-sha>
-vercel inspect https://spyllio.vercel.app
+vercel inspect https://play.luckysolanki.com
 render deploys list srv-d6vsddk50q8c739r6hc0 -o text
 ```
 

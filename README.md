@@ -1,44 +1,25 @@
-# 🎮 Spyllio
+# Ghostplay
 
-Real-time multiplayer party games platform. No sign-up. Just play.
+[Play at play.luckysolanki.com](https://play.luckysolanki.com)
 
-## Games
-- **Wordle** — 5 letters, 6 guesses, real-time duels
-- **Scribble** — Draw, guess, and laugh together
-- **TypeRush** — Typing race with glitch words *(coming soon)*
-- **More** — PulseGrid, Neon Drift, Voidfall, and more *(planned)*
+- **Wordle** — Find a five-letter word in six guesses. Practice solo or race up to five friends.
+- **Scribble** — Two to eight players take turns drawing and guessing. Each round offers three single-word prompts, with no repeats during a match.
 
-## Tech Stack
-| Layer | Tech |
-|-------|------|
-| Frontend | Next.js 15, React 19, Tailwind CSS 4, Framer Motion, Zustand |
-| Backend | Fastify 5, Socket.IO 4, JWT |
-| Shared | TypeScript, Turborepo monorepo |
-| Hosting | Vercel (frontend) + Render (backend) |
+Join a public match or create a private room and share the link or six-character code. A nickname is enough to play.
 
-## Getting Started
+## Development
 
-```bash
-# Install dependencies
-pnpm install
+Use Node 22 and pnpm 9.15.4.
 
-# Start development (frontend + backend)
+```sh
+cp .env.example .env
+pnpm install --frozen-lockfile
+pnpm --filter @playarena/shared build
 pnpm dev
-
-# Frontend: http://localhost:3000
-# Backend:  http://localhost:4000
 ```
 
-Deployment details and verification commands are in `DEPLOYMENT.md`.
+The Next.js client runs at http://localhost:3000 and the Fastify and Socket.IO server at http://localhost:4000. Run `pnpm test`, `pnpm typecheck` and `pnpm build` before deploying. See [deployment details](DEPLOYMENT.md).
 
-## Project Structure
-```
-spyllio/
-├── apps/
-│   ├── web/          # Next.js frontend
-│   └── server/       # Fastify + Socket.IO backend
-├── packages/
-│   └── shared/       # Shared types, validation, utils
-├── turbo.json        # Turborepo config
-└── pnpm-workspace.yaml
-```
+## Scribble prompts
+
+The server uses curated starter words and filtered English nouns from [Princeton WordNet](https://wordnet.princeton.edu/) via wordnet-db 3.1.14. See the [WordNet license](apps/server/WORDNET-LICENSE.txt). Selection used wordfreq frequency estimates, category and definition filters, profanity lists and manual spot checks. The list is stored locally in apps/server/src/data/scribble-words.ts. The server reports its current size at /meta.

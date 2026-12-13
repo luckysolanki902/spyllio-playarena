@@ -146,7 +146,7 @@ export default function ScribbleRoom() {
       });
     });
 
-    // Word choices only reach the drawer socket (server sends to room but client filters)
+    // Word choices only reach the drawer socket
     socket.on("scribble:word-choices", ({ drawerId, words }: { drawerId: string; words: string[] }) => {
       if (drawerId === session.sessionId) setWordChoices(words);
     });
@@ -323,7 +323,7 @@ export default function ScribbleRoom() {
   }));
 
   return (
-    <div className="min-h-screen flex flex-col relative stars-bg" style={{ maxHeight: "100dvh", overflow: "hidden" }}>
+    <div className="h-dvh flex flex-col relative stars-bg" style={{ maxHeight: "100dvh", overflow: "hidden" }}>
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="blob w-64 h-64 top-[-5%] right-[-5%] opacity-10" style={{ background: "rgba(255,209,102,0.5)" }} />
         <div className="blob w-48 h-48 bottom-[5%] left-[-3%] opacity-10" style={{ background: "rgba(78,205,196,0.5)" }} />
@@ -376,7 +376,7 @@ export default function ScribbleRoom() {
       <div className="relative z-10 flex flex-1 overflow-hidden">
         {/* === LOBBY === */}
         {(phase === "lobby" || phase === "countdown") && (
-          <div className="flex-1 flex flex-col items-center justify-center gap-6 p-6">
+          <div className="flex-1 flex flex-col items-center overflow-y-auto safeCenter gap-4 p-4">
             {phase === "countdown" ? (
               <motion.div key={countdown} initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
                 transition={{ duration: 0.4, type: "spring", stiffness: 200 }}
@@ -384,11 +384,10 @@ export default function ScribbleRoom() {
                 {countdown > 0 ? countdown : "Draw!"}
               </motion.div>
             ) : (
-              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-6">
-                <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl animate-float"
-                  style={{ background: "rgba(255,209,102,0.12)", boxShadow: "0 8px 32px rgba(255,209,102,0.12)" }}>🎨</div>
+              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-4">
+                <div className="poster scribble roomArt" />
                 <div className="text-center">
-                  <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>Waiting for players</h2>
+                  <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>{players.length < 2 ? "Invite a friend" : "Ready to play"}</h2>
                   <p className="text-xs" style={{ color: "var(--text-muted)" }}>{players.length} in room · need at least 2</p>
                 </div>
                 <div className="flex flex-wrap gap-2 justify-center">
@@ -433,14 +432,17 @@ export default function ScribbleRoom() {
                   )
                 )}
                 {visibility === "private" && roomCode && (
-                  <div className="flex items-center gap-2 px-4 py-2 rounded-xl"
-                    style={{ background: "var(--bg-card)", border: "1px solid var(--border-default)" }}>
-                    <span className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Room code</span>
-                    <span className="font-mono font-bold text-sm tracking-widest" style={{ color: "var(--text-primary)" }}>{roomCode}</span>
-                    <button onClick={() => { navigator.clipboard?.writeText(roomCode); sfx.click(); }}
-                      className="text-[10px] px-2 py-0.5 rounded-lg cursor-pointer font-bold"
-                      style={{ background: "rgba(255,209,102,0.15)", color: "var(--accent-warm)" }}>Copy</button>
-                  </div>
+                  <div className="invite">
+                  <span>Room code <strong>{roomCode}</strong></span>
+                  <button onClick={async () => {
+                    try { await navigator.clipboard.writeText(roomCode); showToast("Code copied"); }
+                    catch { showToast("Select the code to copy it"); }
+                  }}>Copy code</button>
+                  <button onClick={async () => {
+                    try { await navigator.clipboard.writeText(window.location.href); showToast("Invite link copied"); }
+                    catch { showToast("Copy the address from your browser"); }
+                  }}>Copy link</button>
+                </div>
                 )}
               </motion.div>
             )}
@@ -449,7 +451,7 @@ export default function ScribbleRoom() {
 
         {/* === CHOOSING === */}
         {phase === "choosing" && (
-          <div className="flex-1 flex flex-col items-center justify-center gap-6 p-6">
+          <div className="flex-1 flex flex-col items-center overflow-y-auto safeCenter gap-4 p-4">
             {isDrawer ? (
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex w-full max-w-5xl flex-col items-center gap-5">
                 <div className="text-center">
@@ -466,11 +468,12 @@ export default function ScribbleRoom() {
                         border: `1.5px solid ${i === 0 ? "var(--accent-primary)" : i === 1 ? "var(--accent-warm)" : "var(--accent-soft)"}`,
                         color: i === 0 ? "var(--accent-primary)" : i === 1 ? "var(--accent-warm)" : "var(--accent-soft)",
                       }}>
-                      {word}
+                      <span className="block mb-2 text-xs uppercase tracking-widest">{["Easy","Medium","Challenge"][i]}</span>
+                      <span className="text-xl">{word}</span>
                     </motion.button>
                   ))}
                 </div>
-                <p className="text-xs" style={{ color: "var(--text-muted)" }}>Auto-picks in a few seconds if you don't choose</p>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>Easy word selected after 12 seconds</p>
               </motion.div>
             ) : (
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-4 text-center">
@@ -550,10 +553,10 @@ export default function ScribbleRoom() {
                     onKeyDown={(e) => e.key === "Enter" && sendGuess()}
                     placeholder={hasGuessedCorrectly ? "You guessed it! 🎉" : "Type your guess..."}
                     disabled={hasGuessedCorrectly}
-                    className="flex-1 h-10 px-4 rounded-xl text-sm font-semibold outline-none"
+                    autoComplete="off" autoCorrect="off" className="min-w-0 flex-1 h-11 px-4 rounded-xl text-base font-semibold outline-none"
                     style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-default)", color: "var(--text-primary)" }}
                     maxLength={50} />
-                  <button onClick={sendGuess} disabled={hasGuessedCorrectly}
+                  <button onClick={sendGuess} disabled={hasGuessedCorrectly || !guessInput.trim()}
                     className="btn-game h-10 px-4 rounded-xl text-sm font-bold cursor-pointer disabled:opacity-40"
                     style={{ background: "var(--accent-primary)", color: "var(--bg-primary)" }}>
                     Guess
@@ -605,9 +608,9 @@ export default function ScribbleRoom() {
               </div>
             </aside>
 
-            {/* Mobile: floating chat toggle button */}
+            {/* Mobile chat */}
             <button
-              className="md:hidden fixed bottom-20 right-4 z-40 w-12 h-12 rounded-full flex items-center justify-center shadow-lg cursor-pointer"
+              className="md:hidden fixed top-3 right-4 z-40 w-10 h-10 rounded-full flex items-center justify-center shadow-lg cursor-pointer"
               style={{ background: "var(--accent-warm)", color: "var(--bg-primary)", boxShadow: "0 4px 20px rgba(255,209,102,0.4)" }}
               onClick={() => setMobileChatOpen(true)}
               aria-label="Open chat">
@@ -752,7 +755,7 @@ export default function ScribbleRoom() {
 
         {/* === GAME END === */}
         {phase === "game-end" && (
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="flex-1 flex flex-col items-center justify-center gap-6 p-6">
+          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="flex-1 flex flex-col items-center overflow-y-auto safeCenter gap-4 p-4">
             {/* Confetti burst */}
             <div className="fixed inset-0 pointer-events-none overflow-hidden z-40">
               {Array.from({ length: 30 }).map((_, i) => (
@@ -835,9 +838,7 @@ export default function ScribbleRoom() {
         )}
       </div>
 
-      <footer className="relative z-10 py-2 text-center text-xs shrink-0" style={{ color: "var(--text-muted)" }}>
-        Powered by <a href="https://spyll.in" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}><span style={{ fontFamily: "'Liquids', sans-serif", color: "rgb(255, 89, 115)", fontSize: "1rem" }}>Spyll</span></a>
-      </footer>
+
     </div>
   );
 }

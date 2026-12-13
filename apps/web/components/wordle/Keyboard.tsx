@@ -40,9 +40,9 @@ export default function Keyboard({ letterStates, onKey, disabled }: KeyboardProp
                 whileTap={{ scale: 0.9 }}
                 onClick={() => !disabled && onKey(key)}
                 disabled={disabled}
-                className={`${
-                  isSpecial ? "px-2.5 min-[380px]:px-3 sm:px-4 text-[11px] sm:text-sm" : "w-[27px] min-[380px]:w-[30px] sm:w-[36px] md:w-[38px] text-sm sm:text-base"
-                } h-[46px] min-[380px]:h-[48px] sm:h-[54px] md:h-[56px] rounded-xl font-bold uppercase select-none cursor-pointer flex items-center justify-center`}
+                aria-label={key === "⌫" ? "Backspace" : key}
+                onMouseDown={e => e.preventDefault()}
+                className={`wordKey ${isSpecial ? "special text-[11px]" : "text-base"} rounded-xl font-bold uppercase select-none cursor-pointer flex items-center justify-center`}
                 style={{
                   ...(style as Record<string, string>),
                   minWidth: isSpecial ? "46px" : undefined,

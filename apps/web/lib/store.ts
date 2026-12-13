@@ -31,6 +31,7 @@ export const useSessionStore = create<SessionState>()(
       createSession: async (username: string) => {
         const res = await fetch(`${API_URL}/session`, {
           method: 'POST',
+          signal: AbortSignal.timeout(75000),
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username }),
         });

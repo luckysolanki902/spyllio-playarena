@@ -133,7 +133,7 @@ function startScribbleRound(io: SocketIOServer, roomId: string, roomStore: RoomS
   });
 
   // Send word choices only to the drawer socket
-  io.to(roomId).emit('scribble:word-choices', {
+  io.to('player:' + roundMeta.drawerId).emit('scribble:word-choices', {
     drawerId: roundMeta.drawerId,
     words: roundMeta.wordChoices,
   });
@@ -153,7 +153,7 @@ function startScribbleRound(io: SocketIOServer, roomId: string, roomStore: RoomS
       io.to(roomId).emit('scribble:word-chosen', { wordLength: result.wordLength, hintPattern: result.hintPattern, isDrawer: false });
       io.to(roomId).emit('scribble:drawing-started', { timeLimit: result.timeLimit, wordLength: result.wordLength, hintPattern: result.hintPattern });
       // Drawer special emit done via game:word-chosen with word field
-      io.to(roomId).emit('scribble:drawer-word', { drawerId: game.drawerOrder[game.drawerIndex], word });
+      io.to('player:' + roundMeta.drawerId).emit('scribble:drawer-word', { drawerId: game.drawerOrder[game.drawerIndex], word });
     }, CHOOSE_TIMEOUT_MS);
   }
 }
@@ -529,6 +529,7 @@ export function setupSocketIO(
 
   io.on('connection', (socket) => {
     const { sessionId, username } = socket.data;
+    socket.join('player:' + sessionId);
     socket.emit('connected', { sessionId, username });
 
     // ─── Lobby Events ───
@@ -560,6 +561,9 @@ export function setupSocketIO(
           socket.data.currentRoomId = room.id;
           socket.emit('lobby:room-joined', { room });
           socket.emit('scribble:rejoin-state', gameState);
+          if (gameState.isDrawer && gameState.phase === 'choosing') {
+            socket.emit('scribble:word-choices', { drawerId: sessionId, words: scribbleGame?.currentRound?.wordChoices });
+          }
           return;
         }
 

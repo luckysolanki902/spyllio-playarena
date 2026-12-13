@@ -27,6 +27,7 @@ interface RoundState {
 }
 
 interface ScribbleGame {
+  seen: Set<string>;
   roomId: string;
   phase: 'choosing' | 'drawing' | 'finished';
   round: number;
@@ -88,6 +89,7 @@ export class ScribbleEngine {
       phase: 'choosing',
       round: 0,
       totalRounds: opts.rounds ?? Math.min(players.length * 2, 6),
+      seen: new Set(),
       drawerOrder,
       drawerIndex: -1,
       players: playerMap,
@@ -132,8 +134,8 @@ export class ScribbleEngine {
       p.isDrawing = p.sessionId === drawerId;
     }
 
-    const wordChoices = getWordChoices(3);
-    const timeLimit = 160;
+    const wordChoices = getWordChoices(3, game.seen);
+    const timeLimit = 80;
 
     game.phase = 'choosing';
     game.currentRound = {
@@ -172,7 +174,7 @@ export class ScribbleEngine {
   ): { wordLength: number; hintPattern: string; timeLimit: number } | null {
     const game = this.games.get(roomId);
     if (!game || !game.currentRound) return null;
-    if (game.currentRound.drawerId !== drawerId) return null;
+    if (game.phase !== 'choosing' || game.currentRound.drawerId !== drawerId) return null;
     if (!game.currentRound.wordChoices.includes(word) && word !== '__auto__') return null;
 
     const chosenWord = word === '__auto__' ? game.currentRound.wordChoices[0] : word;
@@ -201,7 +203,7 @@ export class ScribbleEngine {
         .split('')
         .map((ch, i) => ({ ch, i }))
         .filter(({ ch, i }) => ch !== ' ' && !revealed.has(i));
-      if (indices.length === 0) return;
+      if (indices.length <= 2) return;
       const pick = indices[Math.floor(Math.random() * indices.length)];
       revealed.add(pick.i);
       game.currentRound.hintPattern = buildPattern(chosenWord, revealed);
@@ -276,7 +278,7 @@ export class ScribbleEngine {
   undoStroke(roomId: string, drawerId: string): DrawStroke[] | null {
     const game = this.games.get(roomId);
     if (!game?.currentRound) return null;
-    if (game.currentRound.drawerId !== drawerId) return null;
+    if (game.phase !== 'drawing' || game.currentRound.drawerId !== drawerId) return null;
     if (game.currentRound.strokes.length === 0) return null;
     const removed = game.currentRound.strokes.pop()!;
     game.currentRound.redoStack.push(removed);
@@ -287,7 +289,7 @@ export class ScribbleEngine {
   redoStroke(roomId: string, drawerId: string): DrawStroke[] | null {
     const game = this.games.get(roomId);
     if (!game?.currentRound) return null;
-    if (game.currentRound.drawerId !== drawerId) return null;
+    if (game.phase !== 'drawing' || game.currentRound.drawerId !== drawerId) return null;
     if (game.currentRound.redoStack.length === 0) return null;
     const restored = game.currentRound.redoStack.pop()!;
     game.currentRound.strokes.push(restored);

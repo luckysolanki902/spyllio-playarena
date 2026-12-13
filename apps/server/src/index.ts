@@ -33,7 +33,7 @@ const roomStore = new RoomStore();
 
 // Plugins
 await app.register(cors, {
-  origin: CORS_ORIGINS,
+  origin: [...CORS_ORIGINS, 'https://play.luckysolanki.com', 'https://spyllio.vercel.app'],
   credentials: true,
 });
 
@@ -57,7 +57,7 @@ await app.listen({ port: PORT, host: '0.0.0.0' });
 // Attach Socket.IO to the underlying HTTP server
 const io = new SocketIOServer(app.server, {
   cors: {
-    origin: CORS_ORIGINS,
+    origin: [...CORS_ORIGINS, 'https://play.luckysolanki.com', 'https://spyllio.vercel.app'],
     credentials: true,
   },
   transports: ['websocket', 'polling'],
@@ -65,7 +65,7 @@ const io = new SocketIOServer(app.server, {
 
 setupSocketIO(io, sessionStore, roomStore);
 
-app.log.info(`Spyllio server running on port ${PORT}`);
+app.log.info(`Ghostplay server running on port ${PORT}`);
 
 // Cleanup: expire sessions every 5 minutes
 setInterval(() => {

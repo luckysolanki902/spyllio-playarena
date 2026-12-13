@@ -549,7 +549,7 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
             onMouseDown={handleMouseDown} onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp} onMouseLeave={handleMouseUp}
             onTouchStart={handleTouchStart} onTouchMove={handleTouchMove}
-            onTouchEnd={handleTouchEnd} />
+            onTouchCancel={handleTouchEnd} onTouchEnd={handleTouchEnd} />
           {!active && (
             <div className="absolute inset-0 flex items-center justify-center"
               style={{ background: "rgba(248,245,240,0.7)", backdropFilter: "blur(2px)" }}>
@@ -561,8 +561,8 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
 
       {/* Toolbar (drawer only) — scrollable on mobile */}
       {isDrawer && (
-        <div className="overflow-x-auto pb-0.5">
-          <div className="flex items-center gap-2 px-1 min-w-max">
+        <div className="shrink-0">
+          <div className="tools">
           {/* Tool selector */}
           <div className="flex gap-1">
             {([
@@ -580,7 +580,7 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
                   color: tool === t.id ? "var(--bg-primary)" : "var(--text-muted)",
                   fontSize: t.id === 'pen' ? 13 : 15,
                 }}
-                title={t.title}>{t.icon}</button>
+                aria-pressed={tool===t.id} aria-label={t.title} title={t.title}>{t.icon}</button>
             ))}
           </div>
 
@@ -588,9 +588,9 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
           <div className="w-px h-5 rounded" style={{ background: "var(--border-default)" }} />
 
           {/* Color palette */}
-          <div className="flex flex-wrap gap-1.5">
+          <div className="palette flex flex-wrap gap-1.5">
             {COLORS.map((c) => (
-              <button key={c} onClick={() => { setColor(c); if (tool === 'eraser') setTool('pen'); }}
+              <button key={c} aria-label={"Color " + c} aria-pressed={color === c} onClick={() => { setColor(c); if (tool === 'eraser') setTool('pen'); }}
                 className="w-6 h-6 rounded-full transition-transform hover:scale-110 cursor-pointer"
                 style={{
                   background: c,
@@ -626,7 +626,7 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
             title="Eraser">⌫</button>
 
           {/* Clear */}
-          <div className="flex gap-1 ml-auto">
+          <div className="flex gap-1">
             <button onClick={onUndo}
               className="w-7 h-7 rounded-lg flex items-center justify-center text-sm cursor-pointer transition-all"
               style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}

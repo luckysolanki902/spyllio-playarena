@@ -38,7 +38,8 @@ function Tile({ letter, feedback, delay = 0, active }: TileProps) {
       initial={feedback ? { rotateX: 0 } : undefined}
       animate={feedback ? { rotateX: [0, 90, 0] } : letter ? { scale: [1, 1.08, 1] } : undefined}
       transition={feedback ? { duration: 0.55, delay, times: [0, 0.5, 1], ease: "easeInOut" } : { duration: 0.1 }}
-      className="w-[46px] h-[46px] min-[380px]:w-[50px] min-[380px]:h-[50px] sm:w-[58px] sm:h-[58px] md:w-[62px] md:h-[62px] flex items-center justify-center text-lg min-[380px]:text-xl sm:text-2xl font-black uppercase rounded-xl select-none"
+      role="img" aria-label={letter ? [letter,feedback].filter(Boolean).join(" ") : "Empty"} data-state={feedback}
+      className="letterTile flex items-center justify-center text-lg min-[380px]:text-xl sm:text-2xl font-black uppercase rounded-xl select-none"
       style={{
         background: bgColor,
         border: `2.5px solid ${borderColor}`,

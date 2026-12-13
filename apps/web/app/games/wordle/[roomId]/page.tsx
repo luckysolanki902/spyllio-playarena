@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import Guide from "@/components/wordle/Guide";
 import WordleBoard from "@/components/wordle/Board";
 import Keyboard from "@/components/wordle/Keyboard";
 import { isValidWord, getKeyboardState } from "@/lib/wordle";
@@ -201,8 +202,10 @@ export default function MultiplayerWordlePage() {
   const startGame = () => { socketRef.current?.emit("lobby:start-game", { roomId }); sfx.click(); };
 
   const submitGuess = useCallback(() => {
-    if (currentGuess.length !== wordLength || solved || pendingWord) return;
+    if (solved || pendingWord) return;
+    if (currentGuess.length !== wordLength) return showToast("Enter five letters");
     if (guesses.length >= MAX_ATTEMPTS) return;
+    if (guesses.some(g => g.word === currentGuess)) return showToast("Already tried that word");
     if (!isValidWord(currentGuess)) {
       setShake(true); showToast("Not in word list"); sfx.fail();
       setTimeout(() => setShake(false), 500);
@@ -229,7 +232,7 @@ export default function MultiplayerWordlePage() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "Enter") handleKey("enter");
+      if (e.key === "Enter") { if (tag === "BUTTON" || tag === "A") return; e.preventDefault(); handleKey("enter"); }
       else if (e.key === "Backspace") handleKey("backspace");
       else if (/^[a-z]$/i.test(e.key)) handleKey(e.key.toLowerCase());
     };
@@ -300,16 +303,13 @@ export default function MultiplayerWordlePage() {
       </div>
 
       <div className="relative z-10 flex-1 flex">
-        <div className="flex-1 flex flex-col items-center justify-center gap-5 px-4 py-6">
+        <div className="soloArea flex-1 flex flex-col items-center justify-center gap-3 px-2 py-3 min-w-0">
           {/* Lobby */}
           {phase === "lobby" && (
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-6">
-              <div className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl font-black animate-float"
-                style={{ background: "rgba(78,205,196,0.12)", color: "var(--accent-primary)", boxShadow: "0 8px 32px rgba(78,205,196,0.1)" }}>
-                W
-              </div>
+            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-4">
+              <div className="poster wordle roomArt" />
               <div className="text-center">
-                <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>Waiting for players</h2>
+                <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>{players.length < 2 ? "Invite a friend" : "Ready to play"}</h2>
                 <p className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
                   {players.length} player{players.length !== 1 ? "s" : ""} in room
                 </p>
@@ -363,13 +363,16 @@ export default function MultiplayerWordlePage() {
                 )
               )}
               {visibility === "private" && roomCode && (
-                <div className="flex items-center gap-2 px-4 py-2 rounded-xl"
-                  style={{ background: "var(--bg-card)", border: "1px solid var(--border-default)" }}>
-                  <span className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Room code</span>
-                  <span className="font-mono font-bold text-sm tracking-widest" style={{ color: "var(--text-primary)" }}>{roomCode}</span>
-                  <button onClick={() => { navigator.clipboard?.writeText(roomCode); sfx.click(); }}
-                    className="text-[10px] px-2 py-0.5 rounded-lg cursor-pointer font-bold"
-                    style={{ background: "rgba(78,205,196,0.15)", color: "var(--accent-primary)" }}>Copy</button>
+                <div className="invite">
+                  <span>Room code <strong>{roomCode}</strong></span>
+                  <button onClick={async () => {
+                    try { await navigator.clipboard.writeText(roomCode); showToast("Code copied"); }
+                    catch { showToast("Select the code to copy it"); }
+                  }}>Copy code</button>
+                  <button onClick={async () => {
+                    try { await navigator.clipboard.writeText(window.location.href); showToast("Invite link copied"); }
+                    catch { showToast("Copy the address from your browser"); }
+                  }}>Copy link</button>
                 </div>
               )}
             </motion.div>
@@ -405,6 +408,7 @@ export default function MultiplayerWordlePage() {
                   </div>
                 </div>
               )}
+              <Guide />
               <WordleBoard guesses={guesses} currentGuess={currentGuess} maxAttempts={MAX_ATTEMPTS} wordLength={wordLength} shake={shake} />
               {solved && (
                 <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm font-bold"
@@ -467,7 +471,7 @@ export default function MultiplayerWordlePage() {
           {/* Game End */}
           {phase === "game-end" && (
             <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-col items-center gap-6">
+              className="flex flex-col items-center gap-4">
               {/* Confetti burst */}
               <div className="fixed inset-0 pointer-events-none overflow-hidden z-40">
                 {Array.from({ length: 30 }).map((_, i) => (
@@ -651,9 +655,7 @@ export default function MultiplayerWordlePage() {
         )}
       </AnimatePresence>
 
-      <footer className="relative z-10 py-3 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-        Powered by <a href="https://spyll.in" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}><span style={{ fontFamily: "'Liquids', sans-serif", color: "rgb(255, 89, 115)", fontSize: "1rem" }}>Spyll</span></a>
-      </footer>
+
     </div>
   );
 }

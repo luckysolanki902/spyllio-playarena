@@ -185,3 +185,88 @@ body {
                      radial-gradient(1.5px 1.5px at 45% 10%, rgba(78,205,196,0.25) 0%, transparent 100%),
                      radial-gradient(1px 1px at 80% 15%, rgba(255,209,102,0.15) 0%, transparent 100%);
 }
+
+:root{
+ --bg-primary:#10172e;--bg-card:#1b2746;--bg-tertiary:#324368;--bg-elevated:#2a395b;
+ --text-primary:#fff8e6;--text-muted:#abbad6;--text-secondary:#ced8ec;--border-default:#405377;
+ --accent-primary:#55ead6;--accent-warm:#ffbd56;--wordle-absent:#222d44;--wordle-empty:#192542;
+ --wordle-correct:#158454;--wordle-present:#a57108;--tone:var(--accent-primary);
+}
+body,.stars-bg{background-image:radial-gradient(#859dce1f 1px,transparent 1.4px);background-size:21px 21px}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.arcade{display:flex;flex-direction:column;min-height:100svh;width:min(1040px,91%);margin:auto}
+.arcade nav,.line,.action,.modes>a,.modes>button{display:flex;align-items:center;justify-content:space-between}
+.arcade nav{padding:22px 0;font-weight:800}
+.brand{font:32px Liquids,sans-serif;color:var(--accent-primary);text-shadow:0 4px #050b1e;transform:rotate(-3deg)}
+.arcade button,.nickname button{cursor:pointer}
+.arcade nav button,.arcade nav a:not(.brand){border:1px solid #435372;border-radius:24px;padding:8px 16px;background:#1a2644;font-size:14px}
+.picker,.lobby{margin:auto 0}
+.picker{text-align:center;padding:24px 0 44px}
+.picker h1{font-size:clamp(42px,5vw,68px);letter-spacing:-.055em;font-weight:1000;line-height:1.05;text-shadow:0 5px #03091c}
+.picker h1 span,.arcade footer a{color:var(--accent-primary)}
+.picker>p{font-size:18px;color:#bccae5;font-weight:700;margin:10px 0 36px}
+.covers,.lobby{display:grid;grid-template-columns:1fr 1fr;gap:30px}
+.panel{color:var(--text-primary);background:var(--bg-card);border-radius:26px;box-shadow:0 7px 0 #060c20,0 20px 40px #050b202e;overflow:hidden;border:2px solid #39496a}
+.cover{display:block;text-align:left;transition:transform .18s,border-color .18s}
+@media(hover:hover){.cover:hover{transform:translateY(-6px);border-color:var(--tone)}.modes button:hover,.modes a:hover,.action:hover{filter:brightness(1.1)}}
+.cover:active{transform:translateY(2px)}
+.scribble{--tone:var(--accent-warm)}
+.poster{display:block;aspect-ratio:2.02;background:url('/games.webp') center top/100% auto no-repeat}
+.scribble .poster{background-position:center bottom}
+.details{display:grid;gap:6px;padding:20px 26px 26px;font-size:16px;color:var(--text-secondary);font-weight:600}
+.line strong,.line h1,.nickname h2{font-size:34px;font-weight:1000;letter-spacing:-.045em;line-height:1.2;color:var(--text-primary)}
+.line small{color:var(--tone);font-size:13px;font-weight:900}
+.action,.modes button,.modes a,.panel input{padding:13px 18px;border-radius:14px;background:#2a3a5c;font-weight:900;font-size:17px;min-width:0}
+.action,.modes .action{background:var(--tone);color:#09162e;box-shadow:inset 0 -4px #0002}
+.details .action{margin-top:16px}
+.action span,.modes span{font-size:24px;line-height:1}
+.arcade footer{text-align:center;padding:20px;color:var(--text-muted);font-weight:800;font-size:14px}
+.nickname{width:min(92%,390px);margin:auto;padding:28px;--tone:var(--accent-primary)}
+.nickname.scribble{--tone:var(--accent-warm)}
+.nickname::backdrop{background:#04091bc9;backdrop-filter:blur(7px)}
+.nickname label{display:block;font-weight:800;margin-top:24px}
+.nickname input,.nickname .action{width:100%;margin-top:8px}
+.panel input{background:#10182f;border:1px solid #506186;font-weight:700}
+.nickname p{font-size:14px;margin:10px 0 18px;color:var(--text-secondary)}
+.exit{position:absolute;right:12px;top:12px;font-size:26px;width:44px;height:44px}
+button:disabled{opacity:.6}
+.lobby{margin-bottom:auto;gap:0}
+.modes{align-self:center;padding:28px 9%;display:grid;gap:12px;min-width:0}
+.modes h2{font-size:21px;font-weight:900;overflow-wrap:anywhere}
+.modes form{display:flex;gap:8px;margin-top:10px}
+.modes input{flex:1}
+.modes [role=alert]{color:#ffaca3}
+@media(max-width:760px){
+.arcade{max-width:490px}.arcade nav{padding:15px 0}.brand{font-size:26px}
+.picker{padding:10px 0}.picker>p{font-size:15px;margin:6px 0 20px}
+.covers,.lobby{grid-template-columns:1fr;gap:18px}.panel{border-radius:19px}
+.details{padding:12px 16px 16px;gap:3px;font-size:14px}
+.line strong,.line h1,.nickname h2{font-size:26px}
+.details .action{margin-top:8px;padding:10px 14px;font-size:16px}
+.modes{padding:0 16px 20px}.modes h2{font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}.cover:hover{transform:none}}
+.guideBtn{font-weight:900;font-size:14px;color:var(--accent-primary);text-decoration:underline;text-underline-offset:4px;cursor:pointer;justify-self:start}
+.guide{max-height:94dvh;overflow:auto}
+.guide p{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:15px}
+.guide b{display:grid;place-items:center;background:#53617a;color:white;width:32px;aspect-ratio:1;border-radius:8px;font-weight:1000}
+.guide .exact{background:var(--wordle-correct)}.guide .move{background:var(--wordle-present)}
+.sample{display:flex;gap:5px}.sample b{width:18%;font-size:22px}
+.letterTile{width:clamp(32px,min(15vw,8dvh),62px);aspect-ratio:1;position:relative}
+.letterTile[data-state=present]::after,.letterTile[data-state=correct]::after{position:absolute;right:2px;bottom:0;font-size:10px;line-height:1;content:'↔'}
+.letterTile[data-state=correct]::after{content:'✓'}
+.letterTile[data-state=absent]{background:#394661!important}
+.wordKey{flex:1;max-width:42px;min-width:0;height:clamp(40px,7dvh,55px);border-bottom:3px solid #0003}
+.wordKey.special{flex:1.65;max-width:70px}
+.tools{display:flex;gap:9px;flex-wrap:wrap;align-items:center;justify-content:center;padding:9px;background:#1b2746;border-radius:16px}
+.tools button{min-width:32px;min-height:32px}
+.tools>div.w-px{display:none}
+@media(max-width:520px){.tools{padding:6px;gap:6px}.tools button{min-width:29px;min-height:30px}.tools .palette{order:3;justify-content:center;gap:5px}.tools .palette button{min-width:24px;min-height:24px}}
+@media(max-height:720px){.letterTile{width:min(14vw,7dvh)}.soloArea{gap:10px;padding-block:10px}}
+.roomArt{width:min(310px,76vw,40dvh);border-radius:18px;box-shadow:0 5px #070d20}
+.poster.scribble{background-position:center bottom}
+.safeCenter{justify-content:safe center}
+.invite{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;font-weight:800}
+.invite span{grid-column:1/-1;color:var(--text-secondary)}
+.invite strong{letter-spacing:.12em;font-size:19px;color:var(--text-primary);user-select:all}
+.invite button{border-radius:12px;padding:10px 16px;background:var(--bg-tertiary);cursor:pointer}

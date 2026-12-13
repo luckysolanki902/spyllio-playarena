@@ -16,4 +16,4 @@ services:
       - key: AUTO_START_DELAY
         value: 15
       - key: CORS_ORIGINS
-        value: https://playarena.vercel.app
+        value: https://play.luckysolanki.com,https://spyllio.vercel.app

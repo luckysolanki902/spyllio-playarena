@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import Guide from "@/components/wordle/Guide";
 import WordleBoard from "@/components/wordle/Board";
 import Keyboard from "@/components/wordle/Keyboard";
 import { getRandomWord, isValidWord, getFeedback, getKeyboardState, getBotSuggestions } from "@/lib/wordle";
@@ -33,7 +34,7 @@ function buildShareText(guesses: Guess[], won: boolean): string {
       g.feedback.map((f) => (f === "correct" ? "\u{1F7E9}" : f === "present" ? "\u{1F7E8}" : "\u{2B1B}")).join(""),
     )
     .join("\n");
-  return `Spyllio Wordle ${won ? `${guesses.length}/${MAX_ATTEMPTS}` : `X/${MAX_ATTEMPTS}`}\n\n${grid}\n\nspyllio.vercel.app`;
+  return `Ghostplay Wordle ${won ? `${guesses.length}/${MAX_ATTEMPTS}` : `X/${MAX_ATTEMPTS}`}\n\n${grid}\n\nplay.luckysolanki.com`;
 }
 
 export default function SoloWordlePage() {
@@ -57,7 +58,8 @@ export default function SoloWordlePage() {
   }, []);
 
   const submitGuess = useCallback(() => {
-    if (currentGuess.length !== WORD_LENGTH) return;
+    if (currentGuess.length !== WORD_LENGTH) return showToast("Enter five letters");
+    if (guesses.some(g => g.word === currentGuess)) return showToast("Already tried that word");
     if (!isValidWord(currentGuess)) {
       setShake(true);
       showToast("Not in word list");
@@ -113,7 +115,7 @@ export default function SoloWordlePage() {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key === "Enter") handleKey("enter");
+      if (e.key === "Enter") { if (tag === "BUTTON" || tag === "A") return; e.preventDefault(); handleKey("enter"); }
       else if (e.key === "Backspace") handleKey("backspace");
       else if (/^[a-z]$/i.test(e.key)) handleKey(e.key.toLowerCase());
     };
@@ -208,8 +210,9 @@ export default function SoloWordlePage() {
       </div>
 
       {/* Game area */}
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-center gap-5 px-4 py-6 w-full max-w-lg">
-        <WordleBoard guesses={guesses} currentGuess={currentGuess} maxAttempts={MAX_ATTEMPTS} wordLength={WORD_LENGTH} shake={shake} />
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center soloArea gap-3 px-2 py-4 w-full max-w-lg">
+        <Guide />
+              <WordleBoard guesses={guesses} currentGuess={currentGuess} maxAttempts={MAX_ATTEMPTS} wordLength={WORD_LENGTH} shake={shake} />
 
         {/* Hint Panel */}
         <AnimatePresence>
@@ -318,9 +321,7 @@ export default function SoloWordlePage() {
         )}
       </div>
 
-      <footer className="relative z-10 py-3 text-center text-xs" style={{ color: "var(--text-muted)" }}>
-        Powered by <a href="https://spyll.in" target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}><span style={{ fontFamily: "'Liquids', sans-serif", color: "rgb(255, 89, 115)", fontSize: "1rem" }}>Spyll</span></a>
-      </footer>
+
     </div>
   );
 }
