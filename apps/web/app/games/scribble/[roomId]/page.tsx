@@ -1,4 +1,5 @@
 "use client";
+import GamePreview from "@/components/GamePreview";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -385,7 +386,7 @@ export default function ScribbleRoom() {
               </motion.div>
             ) : (
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-4">
-                <div className="poster scribble roomArt" />
+                <GamePreview game="scribble" room />
                 <div className="text-center">
                   <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>{players.length < 2 ? "Invite a friend" : "Ready to play"}</h2>
                   <p className="text-xs" style={{ color: "var(--text-muted)" }}>{players.length} in room · need at least 2</p>

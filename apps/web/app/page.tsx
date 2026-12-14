@@ -1,4 +1,5 @@
 "use client";
+import GamePreview from "@/components/GamePreview";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Brand, games, NameDialog, type Game } from "@/components/Arcade";
@@ -38,6 +39,16 @@ export default function Home() {
             return (
               <button
                 key={id}
+                aria-label={
+                  opening === id
+                    ? "Opening…"
+                    : "Play " +
+                      game.name +
+                      ", " +
+                      game.players +
+                      ". " +
+                      game.description
+                }
                 className={"panel cover " + id}
                 disabled={!!opening}
                 onClick={() => {
@@ -45,17 +56,25 @@ export default function Home() {
                   session ? open(id) : setDialog(id);
                 }}
               >
-                <span className="poster" />
-                <span className="details">
-                  <span className="line">
+                <GamePreview game={id} />
+                <span className="cardCaption">
+                  <span>
                     <strong>{game.name}</strong>
-                    <small>{game.players}</small>
+                    <small>{opening === id ? "Opening…" : game.players}</small>
                   </span>
-                  <span>{game.description}</span>
-                  <span className="action">
-                    {opening === id ? "Opening…" : "Play " + game.name}
-                    <span aria-hidden>→</span>
-                  </span>
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M4 12h16m-7-7 7 7-7 7" />
+                  </svg>
                 </span>
               </button>
             );

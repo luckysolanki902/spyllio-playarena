@@ -1,4 +1,5 @@
 "use client";
+import GamePreview from "@/components/GamePreview";
 import { useState } from "react";
 import Guide from "./wordle/Guide";
 import Link from "next/link";
@@ -80,7 +81,7 @@ export default function Lobby({ game }: { game: Game }) {
       </nav>
       <section className="lobby panel">
         <div>
-          <div className="poster" />
+          <GamePreview game={game} />
           <div className="details">
             <div className="line">
               <h1>{info.name}</h1>

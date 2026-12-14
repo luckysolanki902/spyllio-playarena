@@ -133,7 +133,7 @@ body {
   transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .game-card:hover {
-  transform: translateY(-6px) scale(1.02);
+  transform: translateY(-3px) scale(1.02);
 }
 .game-card:active {
   transform: translateY(-2px) scale(0.99);
@@ -192,9 +192,9 @@ body {
  --accent-primary:#55ead6;--accent-warm:#ffbd56;--wordle-absent:#222d44;--wordle-empty:#192542;
  --wordle-correct:#158454;--wordle-present:#a57108;--tone:var(--accent-primary);
 }
-body,.stars-bg{background-image:radial-gradient(#859dce1f 1px,transparent 1.4px);background-size:21px 21px}
+.stars-bg{background-image:radial-gradient(#859dce1f 1px,transparent 1.4px);background-size:21px 21px}
 :focus-visible{outline:3px solid #fff;outline-offset:3px}
-.arcade{display:flex;flex-direction:column;min-height:100svh;width:min(1040px,91%);margin:auto}
+.arcade{display:flex;flex-direction:column;min-height:100svh;width:min(900px,91%);margin:auto}
 .arcade nav,.line,.action,.modes>a,.modes>button{display:flex;align-items:center;justify-content:space-between}
 .arcade nav{padding:22px 0;font-weight:800}
 .brand{font:32px Liquids,sans-serif;color:var(--accent-primary);text-shadow:0 4px #050b1e;transform:rotate(-3deg)}
@@ -202,23 +202,21 @@ body,.stars-bg{background-image:radial-gradient(#859dce1f 1px,transparent 1.4px)
 .arcade nav button,.arcade nav a:not(.brand){border:1px solid #435372;border-radius:24px;padding:8px 16px;background:#1a2644;font-size:14px}
 .picker,.lobby{margin:auto 0}
 .picker{text-align:center;padding:24px 0 44px}
-.picker h1{font-size:clamp(42px,5vw,68px);letter-spacing:-.055em;font-weight:1000;line-height:1.05;text-shadow:0 5px #03091c}
+.picker h1{font-size:clamp(36px,4vw,50px);letter-spacing:-.055em;font-weight:1000;line-height:1.05;}
 .picker h1 span,.arcade footer a{color:var(--accent-primary)}
 .picker>p{font-size:18px;color:#bccae5;font-weight:700;margin:10px 0 36px}
-.covers,.lobby{display:grid;grid-template-columns:1fr 1fr;gap:30px}
+.covers,.lobby{display:grid;grid-template-columns:1fr 1fr;gap:22px}
 .panel{color:var(--text-primary);background:var(--bg-card);border-radius:26px;box-shadow:0 7px 0 #060c20,0 20px 40px #050b202e;overflow:hidden;border:2px solid #39496a}
+.cover,.lobby{border:1px solid #34405b;border-radius:20px;background:#18223b;box-shadow:none}
 .cover{display:block;text-align:left;transition:transform .18s,border-color .18s}
-@media(hover:hover){.cover:hover{transform:translateY(-6px);border-color:var(--tone)}.modes button:hover,.modes a:hover,.action:hover{filter:brightness(1.1)}}
+@media(hover:hover){.cover:hover{transform:translateY(-3px);border-color:var(--tone)}.modes button:hover,.modes a:hover,.action:hover{filter:brightness(1.1)}}
 .cover:active{transform:translateY(2px)}
 .scribble{--tone:var(--accent-warm)}
-.poster{display:block;aspect-ratio:2.02;background:url('/games.webp') center top/100% auto no-repeat}
-.scribble .poster{background-position:center bottom}
 .details{display:grid;gap:6px;padding:20px 26px 26px;font-size:16px;color:var(--text-secondary);font-weight:600}
-.line strong,.line h1,.nickname h2{font-size:34px;font-weight:1000;letter-spacing:-.045em;line-height:1.2;color:var(--text-primary)}
+.line h1,.nickname h2{font-size:34px;font-weight:1000;letter-spacing:-.045em;line-height:1.2;color:var(--text-primary)}
 .line small{color:var(--tone);font-size:13px;font-weight:900}
 .action,.modes button,.modes a,.panel input{padding:13px 18px;border-radius:14px;background:#2a3a5c;font-weight:900;font-size:17px;min-width:0}
 .action,.modes .action{background:var(--tone);color:#09162e;box-shadow:inset 0 -4px #0002}
-.details .action{margin-top:16px}
 .action span,.modes span{font-size:24px;line-height:1}
 .arcade footer{text-align:center;padding:20px;color:var(--text-muted);font-weight:800;font-size:14px}
 .nickname{width:min(92%,390px);margin:auto;padding:28px;--tone:var(--accent-primary)}
@@ -241,8 +239,7 @@ button:disabled{opacity:.6}
 .picker{padding:10px 0}.picker>p{font-size:15px;margin:6px 0 20px}
 .covers,.lobby{grid-template-columns:1fr;gap:18px}.panel{border-radius:19px}
 .details{padding:12px 16px 16px;gap:3px;font-size:14px}
-.line strong,.line h1,.nickname h2{font-size:26px}
-.details .action{margin-top:8px;padding:10px 14px;font-size:16px}
+.line h1,.nickname h2{font-size:26px}
 .modes{padding:0 16px 20px}.modes h2{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}.cover:hover{transform:none}}
@@ -263,10 +260,44 @@ button:disabled{opacity:.6}
 .tools>div.w-px{display:none}
 @media(max-width:520px){.tools{padding:6px;gap:6px}.tools button{min-width:29px;min-height:30px}.tools .palette{order:3;justify-content:center;gap:5px}.tools .palette button{min-width:24px;min-height:24px}}
 @media(max-height:720px){.letterTile{width:min(14vw,7dvh)}.soloArea{gap:10px;padding-block:10px}}
-.roomArt{width:min(310px,76vw,40dvh);border-radius:18px;box-shadow:0 5px #070d20}
-.poster.scribble{background-position:center bottom}
 .safeCenter{justify-content:safe center}
 .invite{display:grid;grid-template-columns:1fr 1fr;gap:10px;text-align:center;font-weight:800}
 .invite span{grid-column:1/-1;color:var(--text-secondary)}
 .invite strong{letter-spacing:.12em;font-size:19px;color:var(--text-primary);user-select:all}
 .invite button{border-radius:12px;padding:10px 16px;background:var(--bg-tertiary);cursor:pointer}
+
+.preview {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 2.1;
+  color: #f4eddc;
+  container-type: inline-size;
+}
+.preview.roomArt {width:min(310px,76vw,36dvh)}
+.preview svg, .miniGrid {width:48%}
+.miniGrid {display:grid;grid-template-columns:repeat(5,1fr);gap:1.1cqw}
+.miniGrid span {
+  display:grid;
+  place-items:center;
+  aspect-ratio:1;
+  border-radius:1.2cqw;
+  background:#43506b;
+  color:white;
+  font-size:4.8cqw;
+  font-weight:900;
+}
+.miniGrid .hit {background:#66d3aa;color:#102b28}
+.miniGrid .near {background:#f4c36b;color:#38260e}
+.cardCaption {display:flex;align-items:center;justify-content:space-between;padding:0 7% 6%}
+.cardCaption strong {display:block;font-size:28px;line-height:1.15;font-weight:850;letter-spacing:-.04em}
+.cardCaption small {display:block;font-size:15px;color:var(--text-muted);font-weight:600;margin-top:3px}
+.cardCaption svg {color:var(--tone)}
+.lobby .details {padding-top:0}
+@media(max-width:760px){
+  .picker .preview {height:clamp(120px,19svh,174px);aspect-ratio:auto}
+  .picker .preview svg,.picker .miniGrid {width:min(48%,26svh)}
+  .picker .miniGrid span {font-size:min(4.8cqw,2.6svh)}
+  .cardCaption strong{font-size:24px}
+  .cardCaption small{font-size:14px}
+}
