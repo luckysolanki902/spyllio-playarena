@@ -66,11 +66,18 @@ export async function roomRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: 'INVALID_INPUT', message: nameValidation.error });
     }
 
+    // Match on the server so simultaneous clicks can't create parallel empty queues.
+    if (visibility === 'public') {
+      const available = app.roomStore.listPublic(game)
+        .filter(r => r.status === 'waiting' && r.players.length < r.maxPlayers)
+        .sort((a,b) => b.players.length - a.players.length)[0];
+      if (available) return reply.send({ id: available.id, game });
+    }
     const room = app.roomStore.create({
       game: game as GameType,
       name: (name || 'Unnamed Room').trim(),
       visibility: visibility || 'public',
-      maxPlayers: Math.min(Math.max(maxPlayers || 4, 2), 8),
+      maxPlayers: game === 'wordle' ? 6 : 8,
       hostSessionId: payload.sub,
       hostUsername: session.username,
     });
@@ -105,7 +112,7 @@ export async function roomRoutes(app: FastifyInstance) {
     if (!room) {
       return reply.status(404).send({ error: 'ROOM_NOT_FOUND', message: 'No room with that code' });
     }
-    if (room.status === 'in_progress') {
+    if (room.status !== 'waiting') {
       return reply.status(409).send({ error: 'ROOM_IN_PROGRESS', message: 'Game already started' });
     }
     if (room.players.length >= room.maxPlayers) {

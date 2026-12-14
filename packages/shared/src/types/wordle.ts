@@ -62,7 +62,9 @@ export interface WordleClientEvents {
 // ─── Wordle Socket Events (Server → Client) ───
 
 export interface WordleServerEvents {
+  'wordle:scores': {standings: import('./match').Standing[]};
   'wordle:round-start': {
+    standings: import('./match').Standing[];
     round: number;
     totalRounds: number;
     timeLimit: number;
@@ -89,12 +91,13 @@ export interface WordleServerEvents {
     attempt: number;
     timeTaken: number;
   };
-  'wordle:round-end': {
+  'wordle:round-end': import('./match').Recap & {
     word: string;
     rankings: Array<{ sessionId: string; username: string; score: number }>;
     nextRoundIn: number;
   };
   'wordle:game-end': {
+    interrupted?: boolean;
     finalRankings: Array<{
       sessionId: string;
       username: string;

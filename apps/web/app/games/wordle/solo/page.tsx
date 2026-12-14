@@ -1,4 +1,5 @@
 "use client";
+import Settings from "@/components/Settings";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -23,7 +24,7 @@ interface Guess {
 function computeScore(attempt: number, hintsUsed: number, elapsedMs: number): number {
   const base: Record<number, number> = { 1: 1000, 2: 800, 3: 600, 4: 400, 5: 250, 6: 100 };
   const b = base[attempt] ?? 0;
-  const hintPenalty = hintsUsed <= 1 ? 0 : hintsUsed === 2 ? 50 : (hintsUsed - 1) * 100;
+  const hintPenalty = hintsUsed <= 1 ? 0 : hintsUsed === 2 ? 50 : 50 + (hintsUsed - 2) * 100;
   const slowPenalty = elapsedMs > 180_000 ? 25 : 0;
   return Math.max(0, b - hintPenalty - slowPenalty);
 }
@@ -45,6 +46,15 @@ export default function SoloWordlePage() {
   const [shake, setShake] = useState(false);
   const [toast, setToast] = useState("");
   const [startTime, setStartTime] = useState(() => Date.now());
+  const [record,setRecord]=useState({best:0,streak:0})
+  function finish(points:number,won:boolean){
+   try {
+    const best=Math.max(points,Number(localStorage.getItem('solo.best'))||0)
+    const streak=won?(Number(localStorage.getItem('solo.streak'))||0)+1:0
+    setRecord({best,streak})
+    localStorage.setItem('solo.best',String(best));localStorage.setItem('solo.streak',String(streak))
+   } catch {}
+  }
   const [score, setScore] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
   const [hintPanel, setHintPanel] = useState<{ suggestions: string[]; reasoning: string; penalty: number } | null>(null);
@@ -84,11 +94,11 @@ export default function SoloWordlePage() {
       setStatus("won");
       const elapsed = Date.now() - startTime;
       const s = computeScore(newGuesses.length, hintsUsed, elapsed);
-      setScore(s);
+      setScore(s);finish(s,true);
       const msgs = ["Genius!", "Magnificent!", "Impressive!", "Splendid!", "Great!", "Phew!"];
       showToast(msgs[newGuesses.length - 1] ?? "Nice!", 3000);
     } else if (newGuesses.length >= MAX_ATTEMPTS) {
-      setStatus("lost");
+      setStatus("lost");finish(0,false);
       setScore(0);
       showToast(target.toUpperCase(), 5000);
     }
@@ -112,7 +122,7 @@ export default function SoloWordlePage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
+      if(document.querySelector("dialog[open]"))return; const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Enter") { if (tag === "BUTTON" || tag === "A") return; e.preventDefault(); handleKey("enter"); }
@@ -185,6 +195,7 @@ export default function SoloWordlePage() {
           style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}>
           {guesses.length}/{MAX_ATTEMPTS}
         </span>
+        <Settings/>
       </header>
 
       {/* Toast */}
@@ -267,6 +278,7 @@ export default function SoloWordlePage() {
                   {score}
                 </motion.span>
                 <span className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>points</span>
+                <p className="text-sm font-bold">Best {record.best} · {record.streak} in a row</p>
                 {hintsUsed > 0 && (
                   <span className="text-xs" style={{ color: "var(--text-muted)" }}>
                     {hintsUsed} hint{hintsUsed > 1 ? "s" : ""} used

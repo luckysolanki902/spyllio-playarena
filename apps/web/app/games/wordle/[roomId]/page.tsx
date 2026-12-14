@@ -1,5 +1,8 @@
 "use client";
-import GamePreview from "@/components/GamePreview";
+import Icon from "@/components/Icon";
+import Settings from "@/components/Settings";
+import {MatchLobby,MatchResults} from "@/components/Match";
+import type {Recap,Standing} from "@playarena/shared";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -21,16 +24,6 @@ type Phase = "lobby" | "countdown" | "playing" | "round-end" | "game-end";
 
 interface Player { sessionId: string; username: string; isHost: boolean; }
 interface Guess { word: string; feedback: LetterFeedback[]; }
-interface RoundResult { word: string; rankings: Array<{ sessionId: string; username: string; score: number }>; nextRoundIn: number; }
-interface FinalRanking { sessionId: string; username: string; totalScore: number; rating: number; }
-
-function ordinal(n: number): string {
-  if (n === 1) return "1st";
-  if (n === 2) return "2nd";
-  if (n === 3) return "3rd";
-  return `${n}th`;
-}
-
 export default function MultiplayerWordlePage() {
   const params = useParams<{ roomId: string }>();
   const router = useRouter();
@@ -55,9 +48,10 @@ export default function MultiplayerWordlePage() {
   const [toast, setToast] = useState("");
   const [solved, setSolved] = useState(false);
 
-  const [roundResult, setRoundResult] = useState<RoundResult | null>(null);
-  const [finalRankings, setFinalRankings] = useState<FinalRanking[]>([]);
-
+  const [votes,setVotes]=useState<string[]>([])
+  const [recap,setRecap]=useState<Recap|null>(null)
+  const [error,setError]=useState("")
+  const [scores,setScores]=useState<Standing[]>([])
   const [opponents, setOpponents] = useState<
     Record<string, { username: string; guessCount: number; solved: boolean; feedbacks: LetterFeedback[][] }>
   >({});
@@ -85,10 +79,25 @@ export default function MultiplayerWordlePage() {
     const socket = connectSocket();
     socketRef.current = socket;
 
-    socket.emit("lobby:join-room", { roomId });
+    const join=()=>socket.emit("lobby:join-room",{roomId})
+    if(socket.connected)join()
+    socket.on("connect",join)
+    socket.on("lobby:votes",data=>setVotes(data.votes))
+    socket.on("lobby:reset",()=>{setPhase("lobby");setAutoStartSeconds(null);if(timerRef.current)clearInterval(timerRef.current)})
+    function clock(seconds:number){
+      if(timerRef.current)clearInterval(timerRef.current)
+      const end=Date.now()+seconds*1000
+      let last=seconds
+      timerRef.current=setInterval(()=>{
+        const left=Math.max(0,Math.ceil((end-Date.now())/1000))
+        if(left!==last && (left===10 || (left>0&&left<=3)))sfx.tick()
+        last=left;setTimeLeft(left)
+        if(!left&&timerRef.current)clearInterval(timerRef.current)
+      },200)
+    }
 
     socket.on("lobby:room-joined", ({ room }) => {
-      setPlayers(room.players);
+      setError("");setPlayers(room.players);
       setVisibility(room.visibility);
       if (room.code) setRoomCode(room.code);
       sfx.join();
@@ -98,10 +107,11 @@ export default function MultiplayerWordlePage() {
       sfx.join();
     });
     socket.on("lobby:player-left", ({ sessionId: sid }) => {
+      setOpponents(prev=>{const next={...prev};delete next[sid];return next})
       setPlayers((prev) => prev.filter((p) => p.sessionId !== sid));
     });
     socket.on("lobby:room-updated", ({ room }) => {
-      setPlayers(room.players);
+      setError("");setPlayers(room.players);
       setVisibility(room.visibility);
       if (room.code) setRoomCode(room.code);
     });
@@ -115,39 +125,26 @@ export default function MultiplayerWordlePage() {
     });
 
     socket.on("lobby:game-starting", ({ countdown: c }) => {
-      setPhase("countdown");
-      setCountdown(c);
-      sfx.tick();
-      const interval = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) { clearInterval(interval); sfx.go(); return 0; }
-          sfx.tick();
-          return prev - 1;
-        });
-      }, 1000);
-    });
+      setPhase("countdown");setVotes([]);setRecap(null);setAutoStartSeconds(null)
+      setCountdown(c);sfx.tick()
+      if(timerRef.current)clearInterval(timerRef.current)
+      timerRef.current=setInterval(()=>{if(--c>0){setCountdown(c);sfx.tick()}else if(timerRef.current)clearInterval(timerRef.current)},1000)
+    })
 
-    socket.on("wordle:round-start", ({ round: r, totalRounds: tr, timeLimit, wordLength: wl }) => {
-      setPhase("playing");
+    socket.on("wordle:round-start", ({ round: r, totalRounds: tr, timeLimit, wordLength: wl, standings=[], self }) => {
+      setPhase("playing");sfx.go();setScores(standings);
       setRound(r);
       setTotalRounds(tr);
       setTimeLeft(timeLimit);
       if (wl) setWordLength(wl);
-      setGuesses([]);
+      setGuesses(self?.guesses??[]);
       setPendingWord(null);
       setCurrentGuess("");
-      setSolved(false);
-      setOpponents({});
-      setRoundResult(null);
-
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) { if (timerRef.current) clearInterval(timerRef.current); return 0; }
-          return prev - 1;
-        });
-      }, 1000);
-    });
+      setSolved(self?.solved??false);
+      setOpponents(Object.fromEntries((standings as Standing[]).filter(p=>p.sessionId!==session.sessionId).map(p=>[p.sessionId,{username:p.username,guessCount:0,solved:false,feedbacks:[]}])))
+      clock(timeLimit)
+    })
+    socket.on("wordle:scores",data=>setScores(data.standings))
 
     socket.on("wordle:guess-result", ({ word, feedback }: { word: string; feedback: LetterFeedback[]; attempt: number }) => {
       setGuesses((prev) => {
@@ -169,9 +166,9 @@ export default function MultiplayerWordlePage() {
     socket.on("wordle:player-solved", ({ sessionId: sid, username: uname, attempt }) => {
       if (sid === session.sessionId) {
         setSolved(true);
-        sfx.win();
+        sfx.correct();
         const msgs = ["Genius!", "Magnificent!", "Impressive!", "Splendid!", "Great!", "Phew!"];
-        showToast(msgs[attempt - 1] ?? "Solved!", 2000);
+        showToast(msgs[attempt - 1] ?? "Solved!", 2000);return;
       } else {
         showToast(`${uname} solved in ${attempt}`, 2000);
       }
@@ -181,14 +178,22 @@ export default function MultiplayerWordlePage() {
       });
     });
 
-    socket.on("wordle:round-end", (result: RoundResult) => { setPhase("round-end"); setRoundResult(result); if (timerRef.current) clearInterval(timerRef.current); });
-    socket.on("wordle:game-end", ({ finalRankings: fr }) => { setPhase("game-end"); setFinalRankings(fr); sfx.win(); });
+    socket.on("wordle:round-end",(data:Recap)=>{
+      if(timerRef.current)clearInterval(timerRef.current)
+      setToast("");setRecap(data);setPhase(data.nextRoundIn?"round-end":"game-end")
+      setChatOpen(false)
+    })
+    socket.on("wordle:game-end",({interrupted})=>{
+      if(!interrupted)return
+      if(timerRef.current)clearInterval(timerRef.current)
+      setRecap({interrupted:true,standings:[],word:"",nextRoundIn:0});setPhase("game-end")
+    })
     socket.on("wordle:hint", ({ suggestions, reasoning, penalty }) => {
       const hint = suggestions[0] ?? reasoning;
       showToast(`${hint} ${penalty > 0 ? `(-${penalty}pts)` : "(free)"}`, 3000);
     });
     socket.on("wordle:error", ({ message }) => { showToast(message, 2000); sfx.fail(); setPendingWord(null); setGuesses((prev) => prev.filter((g) => g.feedback.length > 0)); });
-    socket.on("lobby:error", ({ message }) => { showToast(message, 3000); sfx.fail(); });
+    socket.on("lobby:error", ({ message }) => { setError(message);setPhase("lobby");sfx.fail(); });
     socket.on("chat:message", (msg) => { setMessages((prev) => [...prev.slice(-49), msg]); sfx.send(); });
 
     return () => {
@@ -220,7 +225,7 @@ export default function MultiplayerWordlePage() {
 
   const handleKey = useCallback(
     (key: string) => {
-      if (phase !== "playing" || solved || pendingWord) return;
+      if (phase !== "playing" || guesses.length>=MAX_ATTEMPTS || solved || pendingWord) return;
       if (key === "enter") { submitGuess(); }
       else if (key === "\u232B" || key === "backspace") { setCurrentGuess((prev) => prev.slice(0, -1)); sfx.click(); }
       else if (/^[a-z]$/i.test(key) && currentGuess.length < wordLength) { setCurrentGuess((prev) => prev + key.toLowerCase()); sfx.pop(); }
@@ -230,7 +235,7 @@ export default function MultiplayerWordlePage() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
+      if(document.querySelector("dialog[open]"))return; const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "Enter") { if (tag === "BUTTON" || tag === "A") return; e.preventDefault(); handleKey("enter"); }
@@ -251,18 +256,20 @@ export default function MultiplayerWordlePage() {
   const formatTime = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, "0")}`;
 
   if (!session) return null;
+  const match={game:"wordle" as const,players,id:session.sessionId,votes,vote:()=>socketRef.current?.emit("lobby:vote",{roomId,ready:!votes.includes(session.sessionId)})}
+
 
   return (
     <div className="min-h-screen flex flex-col relative gameSheet">
 
       {/* Header */}
       <header className="relative z-10 w-full flex items-center justify-between px-4 sm:px-6 py-3 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-        <Link href="/games/wordle" className="flex items-center gap-1.5 hover:opacity-80 transition-opacity" onClick={() => sfx.click()}>
+        <div className="navTools"><Link href="/games/wordle" className="flex items-center gap-1.5 hover:opacity-80 transition-opacity" onClick={() => sfx.click()}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="15 18 9 12 15 6"/>
           </svg>
           <span className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>Leave</span>
-        </Link>
+        </Link><Settings/></div>
         <div className="text-center">
           <div className="flex items-center gap-2 justify-center">
             <div className="w-6 h-6 rounded-md flex items-center justify-center text-xs font-black"
@@ -301,101 +308,19 @@ export default function MultiplayerWordlePage() {
 
       <div className="relative z-10 flex-1 flex">
         <div className="soloArea flex-1 flex flex-col items-center justify-center gap-3 px-2 py-3 min-w-0">
-          {/* Lobby */}
-          {phase === "lobby" && (
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-4">
-              <GamePreview game="wordle" room />
-              <div className="text-center">
-                <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>{players.length < 2 ? "Invite a friend" : "Ready to play"}</h2>
-                <p className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>
-                  {players.length} player{players.length !== 1 ? "s" : ""} in room
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2 justify-center">
-                {players.map((p, i) => (
-                  <motion.div key={p.sessionId} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: i * 0.1 }}
-                    className="px-3 py-2 rounded-xl text-sm font-bold flex items-center gap-2"
-                    style={{ background: "var(--bg-card)", border: "1px solid var(--border-default)", color: "var(--text-primary)" }}>
-                    <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-black"
-                      style={{ background: "var(--accent-primary)", color: "var(--bg-primary)" }}>
-                      {p.username[0].toUpperCase()}
-                    </div>
-                    {p.username}
-                    {p.isHost && visibility === "private" && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold"
-                        style={{ background: "rgba(255,209,102,0.15)", color: "var(--accent-warm)" }}>Host</span>
-                    )}
-                  </motion.div>
-                ))}
-              </div>
-              {/* Waiting animation dots */}
-              <div className="flex gap-1.5">
-                {[0, 1, 2].map((i) => (
-                  <motion.div key={i} className="w-2 h-2 rounded-full"
-                    style={{ background: "var(--accent-primary)" }}
-                    animate={{ opacity: [0.3, 1, 0.3] }}
-                    transition={{ duration: 1.5, repeat: Infinity, delay: i * 0.3 }} />
-                ))}
-              </div>
-              {isHost ? (
-                visibility === "private" ? (
-                  <button onClick={startGame} disabled={players.length < 2}
-                    className="btn-game px-8 py-3 rounded-2xl font-bold text-sm text-white cursor-pointer disabled:opacity-40"
-                    style={{ background: "var(--accent-primary)", color: "var(--bg-primary)" }}>
-                    {players.length < 2 ? "Waiting for players..." : "Start Game"}
-                  </button>
-                ) : (
-                  <p className="text-sm font-bold tabular-nums" style={{ color: "var(--accent-primary)" }}>
-                    {autoStartSeconds !== null ? `Starting in ${autoStartSeconds}s...` : "Waiting for players..."}
-                  </p>
-                )
-              ) : (
-                visibility === "private" ? (
-                  <p className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Waiting for the host to start...</p>
-                ) : (
-                  <p className="text-sm font-bold tabular-nums" style={{ color: "var(--accent-primary)" }}>
-                    {autoStartSeconds !== null ? `Starting in ${autoStartSeconds}s...` : "Waiting for players..."}
-                  </p>
-                )
-              )}
-              {visibility === "private" && roomCode && (
-                <div className="invite">
-                  <span>Room code <strong>{roomCode}</strong></span>
-                  <button onClick={async () => {
-                    try { await navigator.clipboard.writeText(roomCode); showToast("Code copied"); }
-                    catch { showToast("Select the code to copy it"); }
-                  }}>Copy code</button>
-                  <button onClick={async () => {
-                    try { await navigator.clipboard.writeText(window.location.href); showToast("Invite link copied"); }
-                    catch { showToast("Copy the address from your browser"); }
-                  }}>Copy link</button>
-                </div>
-              )}
-            </motion.div>
-          )}
-
-          {/* Countdown */}
-          {phase === "countdown" && (
-            <motion.div key={countdown} initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-              transition={{ duration: 0.4, type: "spring", stiffness: 200 }}
-              className="text-7xl font-black tabular-nums" style={{ color: "var(--accent-warm)", textShadow: "0 0 40px rgba(255,209,102,0.3)" }}>
-              {countdown > 0 ? countdown : "Go!"}
-            </motion.div>
-          )}
-
-          {/* Playing */}
-          {phase === "playing" && (
+          {phase==="lobby"&&<MatchLobby {...match} error={error} code={roomCode} privateRoom={visibility==="private"} host={isHost} start={startGame} seconds={autoStartSeconds}/>}
+        {phase==="countdown"&&<div className="m-auto text-center"><p className="font-bold">Get ready</p><strong key={countdown} className="block text-7xl font-black text-emerald-700" style={{animation:"popScore .45s ease-out"}}>{countdown}</strong></div>}
+        {phase === "playing" && (
             <>
               {Object.keys(opponents).length > 0 && (
-                <div className="md:hidden w-full max-w-sm overflow-x-auto pb-1">
+                <div className="lg:hidden w-full max-w-sm overflow-x-auto pb-1">
                   <div className="flex gap-2 min-w-max">
                     {Object.entries(opponents).map(([sid, opp]) => (
                       <div key={sid}
                         className="px-3 py-2 rounded-2xl"
                         style={{ background: "var(--bg-card)", border: "1px solid var(--border-default)" }}>
                         <div className="flex items-center gap-2 text-xs">
-                          <span className="font-bold" style={{ color: "var(--text-primary)" }}>{opp.username || "Player"}</span>
+                          <span className="font-bold" style={{ color: "var(--text-primary)" }}>{opp.username || "Player"} · {scores.find(p=>p.sessionId===sid)?.totalScore??0}</span>
                           <span className="font-bold" style={{ color: opp.solved ? "var(--accent-primary)" : "var(--text-muted)" }}>
                             {opp.solved ? "Solved" : `${opp.guessCount}/${MAX_ATTEMPTS}`}
                           </span>
@@ -405,7 +330,8 @@ export default function MultiplayerWordlePage() {
                   </div>
                 </div>
               )}
-              <Guide />
+              <div className="navTools"><span className="livePoints" key={scores.find(p=>p.sessionId===session.sessionId)?.totalScore}>You · {scores.find(p=>p.sessionId===session.sessionId)?.totalScore??0} pts</span><Guide /></div>
+              {!solved&&guesses.length===MAX_ATTEMPTS&&!pendingWord&&<strong>Out of guesses · Waiting for others</strong>}
               <WordleBoard guesses={guesses} currentGuess={currentGuess} maxAttempts={MAX_ATTEMPTS} wordLength={wordLength} shake={shake} />
               {solved && (
                 <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-sm font-bold"
@@ -413,151 +339,21 @@ export default function MultiplayerWordlePage() {
                   Solved — waiting for others
                 </motion.p>
               )}
-              <Keyboard letterStates={letterStates} onKey={handleKey} disabled={solved || !!pendingWord} />
+              <Keyboard letterStates={letterStates} onKey={handleKey} disabled={guesses.length>=MAX_ATTEMPTS || solved || !!pendingWord} />
             </>
           )}
 
-          {/* Round End */}
-          {phase === "round-end" && roundResult && (
-            <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-5">
-              <h2 className="text-xl font-extrabold" style={{ color: "var(--text-primary)" }}>Round Over</h2>
-              <p className="text-sm font-bold" style={{ color: "var(--accent-primary)" }}>
-                The word was <span className="uppercase tracking-wider">{roundResult.word}</span>
-              </p>
-              {/* Personal rank message */}
-              {(() => {
-                const myRank = roundResult.rankings.findIndex((r) => r.sessionId === session?.sessionId);
-                if (myRank === 0) return (
-                  <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, delay: 0.2 }}
-                    className="text-3xl font-black" style={{ color: "var(--accent-warm)" }}>
-                    🏆 You won this round!
-                  </motion.div>
-                );
-                if (myRank >= 0) return (
-                  <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, delay: 0.2 }}
-                    className="text-lg font-bold" style={{ color: "var(--text-secondary)" }}>
-                    You came {ordinal(myRank + 1)}!
-                  </motion.div>
-                );
-                return null;
-              })()}
-              <div className="flex flex-col gap-2 w-full max-w-xs">
-                {roundResult.rankings.map((r, i) => (
-                  <motion.div key={r.sessionId} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: i * 0.1 }}
-                    className="flex items-center justify-between px-3 py-2.5 rounded-xl"
-                    style={{ background: "var(--bg-card)", border: i === 0 ? "1px solid var(--accent-warm)" : "1px solid transparent" }}>
-                    <span className="flex items-center gap-2">
-                      <span className="text-xs font-black w-6 text-center"
-                        style={{ color: i === 0 ? "var(--accent-warm)" : "var(--text-muted)" }}>{ordinal(i + 1)}</span>
-                      <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>{r.username}</span>
-                    </span>
-                    <span className="text-sm font-black tabular-nums" style={{ color: "var(--accent-warm)" }}>{r.score}</span>
-                  </motion.div>
-                ))}
-              </div>
-              {roundResult.nextRoundIn > 0 && (
-                <div className="flex items-center gap-2">
-                  <div className="loading-spinner" style={{ width: 14, height: 14, borderTopColor: "var(--accent-primary)" }} />
-                  <p className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>Next round starting...</p>
-                </div>
-              )}
-            </motion.div>
-          )}
-
-          {/* Game End */}
-          {phase === "game-end" && (
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-col items-center gap-4">
-              {/* Confetti burst */}
-              <div className="fixed inset-0 pointer-events-none overflow-hidden z-40">
-                {Array.from({ length: 30 }).map((_, i) => (
-                  <motion.div key={i}
-                    initial={{ y: -20, x: Math.random() * (typeof window !== "undefined" ? window.innerWidth : 400), opacity: 1, rotate: 0 }}
-                    animate={{ y: (typeof window !== "undefined" ? window.innerHeight : 800) + 50, opacity: 0, rotate: Math.random() * 720 - 360 }}
-                    transition={{ duration: 2 + Math.random() * 2, delay: Math.random() * 0.5, ease: "easeIn" }}
-                    className="absolute w-3 h-3 rounded-sm"
-                    style={{ background: ["#ffd166", "#4ecdc4", "#ff6b6b", "#a78bfa", "#22c55e"][i % 5] }}
-                  />
-                ))}
-              </div>
-              {/* Personal rank celebration */}
-              {(() => {
-                const myRank = finalRankings.findIndex((r) => r.sessionId === session?.sessionId);
-                if (myRank === 0) return (
-                  <motion.div initial={{ scale: 0, rotate: -10 }} animate={{ scale: 1, rotate: 0 }}
-                    transition={{ type: "spring", stiffness: 200, delay: 0.3 }}
-                    className="text-center">
-                    <div className="text-5xl mb-2">🏆</div>
-                    <h2 className="text-3xl font-black" style={{ color: "var(--accent-warm)" }}>You Won!</h2>
-                    <p className="text-sm font-bold mt-1" style={{ color: "var(--text-secondary)" }}>Woohoo! Champion!</p>
-                  </motion.div>
-                );
-                if (myRank === 1) return (
-                  <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
-                    className="text-center">
-                    <div className="text-4xl mb-2">🥈</div>
-                    <h2 className="text-2xl font-black" style={{ color: "var(--text-secondary)" }}>2nd Place!</h2>
-                    <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>So close!</p>
-                  </motion.div>
-                );
-                if (myRank === 2) return (
-                  <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
-                    className="text-center">
-                    <div className="text-4xl mb-2">🥉</div>
-                    <h2 className="text-2xl font-black" style={{ color: "#954e13" }}>3rd Place!</h2>
-                    <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>Nice effort!</p>
-                  </motion.div>
-                );
-                return (
-                  <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
-                    className="text-center">
-                    <h2 className="text-2xl font-black" style={{ color: "var(--text-primary)" }}>You came {ordinal(myRank + 1)}</h2>
-                    <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>Better luck next time!</p>
-                  </motion.div>
-                );
-              })()}
-              <div className="text-center">
-                <p className="text-xs font-medium" style={{ color: "var(--text-muted)" }}>{totalRounds} rounds completed</p>
-              </div>
-              <div className="flex flex-col gap-2 w-full max-w-xs">
-                {finalRankings.map((r, i) => (
-                  <motion.div key={r.sessionId} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.5 + i * 0.15 }}
-                    className="flex items-center justify-between px-4 py-3 rounded-2xl"
-                    style={{
-                      background: i === 0 ? "var(--bg-elevated)" : "var(--bg-card)",
-                      border: i === 0 ? "2px solid var(--accent-warm)" : "1px solid var(--border-default)",
-                      boxShadow: i === 0 ? "0 4px 24px rgba(255,209,102,0.15)" : "none",
-                    }}>
-                    <span className="flex items-center gap-3">
-                      <span className="text-sm font-black w-8 text-center"
-                        style={{ color: i === 0 ? "var(--accent-warm)" : i === 1 ? "var(--text-secondary)" : "var(--text-muted)" }}>
-                        {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : ordinal(i + 1)}
-                      </span>
-                      <span className="font-bold" style={{ color: "var(--text-primary)" }}>{r.username}</span>
-                    </span>
-                    <span className="font-black text-lg tabular-nums" style={{ color: "var(--accent-warm)" }}>{r.totalScore}</span>
-                  </motion.div>
-                ))}
-              </div>
-              <Link href="/games/wordle"
-                className="btn-game px-6 py-3 rounded-2xl font-bold text-sm"
-                style={{ background: "var(--accent-primary)", color: "var(--bg-primary)" }}>
-                Play Again
-              </Link>
-            </motion.div>
-          )}
+          {(phase==="round-end"||phase==="game-end")&&recap&&<MatchResults {...match} recap={recap} round={round} total={totalRounds}/>}
         </div>
 
         {/* Opponents sidebar */}
-        {(phase === "playing" || phase === "round-end") && Object.keys(opponents).length > 0 && (
-          <aside className="hidden md:flex flex-col gap-3 p-4 w-52 border-l" style={{ borderColor: "var(--border-subtle)" }}>
+        {phase === "playing" && Object.keys(opponents).length > 0 && (
+          <aside className="hidden lg:flex flex-col gap-3 p-4 w-52 border-l" style={{ borderColor: "var(--border-subtle)" }}>
             <h3 className="text-[10px] font-black uppercase tracking-wider" style={{ color: "var(--text-muted)" }}>Opponents</h3>
             {Object.entries(opponents).map(([sid, opp]) => (
               <div key={sid} className="flex flex-col gap-1.5 p-2 rounded-xl" style={{ background: "var(--bg-card)" }}>
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold" style={{ color: "var(--text-primary)" }}>{opp.username || "Player"}</span>
+                  <span className="font-bold" style={{ color: "var(--text-primary)" }}>{opp.username || "Player"} · {scores.find(p=>p.sessionId===sid)?.totalScore??0}</span>
                   <span className="font-bold" style={{ color: opp.solved ? "var(--accent-primary)" : "var(--text-muted)" }}>
                     {opp.solved ? "Solved" : `${opp.guessCount}/${MAX_ATTEMPTS}`}
                   </span>
@@ -579,7 +375,7 @@ export default function MultiplayerWordlePage() {
 
         {/* Chat panel — sidebar on desktop, bottom sheet on mobile */}
         {chatOpen && (
-          <aside className="hidden md:flex flex-col w-64 border-l" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-secondary)" }}>
+          <aside className="hidden lg:flex flex-col w-64 border-l" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-secondary)" }}>
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
               {messages.length === 0 && (
                 <p className="text-xs text-center pt-8 font-medium" style={{ color: "var(--text-muted)" }}>No messages yet</p>
@@ -595,7 +391,7 @@ export default function MultiplayerWordlePage() {
               <input value={chatInput} onChange={(e) => setChatInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && sendChat()}
                 maxLength={200} placeholder="Type..."
-                className="flex-1 px-3 py-2 rounded-xl text-xs font-medium outline-none"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl text-xs font-medium outline-none"
                 style={{ background: "var(--bg-tertiary)", color: "var(--text-primary)" }} />
               <button onClick={sendChat}
                 className="btn-game px-3 py-2 rounded-xl text-xs font-bold cursor-pointer"
@@ -611,11 +407,11 @@ export default function MultiplayerWordlePage() {
       <AnimatePresence>
         {chatOpen && (
           <>
-            <motion.div className="md:hidden fixed inset-0 z-40" style={{ background: "rgba(0,0,0,0.5)" }}
+            <motion.div className="lg:hidden fixed inset-0 z-40" style={{ background: "rgba(0,0,0,0.5)" }}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               onClick={() => setChatOpen(false)} />
             <motion.div
-              className="md:hidden fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-3xl"
+              className="lg:hidden fixed inset-x-0 bottom-0 z-50 flex flex-col rounded-t-3xl"
               style={{ background: "var(--bg-secondary)", maxHeight: "65dvh", border: "1px solid var(--border-subtle)" }}
               initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }}
               transition={{ type: "spring", damping: 28, stiffness: 300 }}
@@ -624,7 +420,7 @@ export default function MultiplayerWordlePage() {
                 <p className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>Chat</p>
                 <button onClick={() => setChatOpen(false)}
                   className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
-                  style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}>✕</button>
+                  aria-label="Close chat" style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}><Icon name="close" size={18}/></button>
               </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-2">
                 {messages.length === 0 && (

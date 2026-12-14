@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/components/Icon";
 
 import { motion } from "framer-motion";
 import type { LetterState } from "@/lib/wordle";
@@ -50,7 +51,7 @@ export default function Keyboard({ letterStates, onKey, disabled }: KeyboardProp
                   transition: "opacity 0.2s ease",
                 }}
               >
-                {key === "enter" ? "ENTER" : key === "\u232B" ? "\u232B" : key}
+                {key === "enter" ? "ENTER" : key === "\u232B" ? <Icon name="backspace"/> : key}
               </motion.button>
             );
           })}

@@ -26,18 +26,15 @@ export class RoomStore {
       code,
       hostSessionId: opts.hostSessionId,
       maxPlayers: opts.maxPlayers,
-      players: [
-        {
-          sessionId: opts.hostSessionId,
-          username: opts.hostUsername,
-          isHost: true,
-          joinedAt: Date.now(),
-        },
-      ],
+      // Only connected sockets count toward the lobby threshold.
+      players: [],
       createdAt: Date.now(),
     };
 
     this.rooms.set(id, room);
+    this.pendingDeletion.set(id, setTimeout(() => {
+      if (!room.players.length) this.delete(id);
+    }, 30000));
     if (code) this.codeIndex.set(code, id);
     return room;
   }
@@ -71,6 +68,8 @@ export class RoomStore {
     // Cancel any scheduled deletion when a player joins
     const pending = this.pendingDeletion.get(roomId);
     if (pending) { clearTimeout(pending); this.pendingDeletion.delete(roomId); }
+    if (room.players.length === 0 && (room.visibility === 'public' || !room.hostSessionId)) room.hostSessionId = player.sessionId;
+    player.isHost = room.hostSessionId === player.sessionId;
     room.players.push(player);
     return true;
   }
@@ -84,6 +83,7 @@ export class RoomStore {
 
     // If room is empty, schedule deletion after 30s (grace period for reconnects)
     if (room.players.length === 0) {
+      room.hostSessionId = "";
       const timer = setTimeout(() => {
         const r = this.rooms.get(roomId);
         if (r && r.players.length === 0) {

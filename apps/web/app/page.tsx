@@ -1,4 +1,5 @@
 "use client";
+import Settings from "@/components/Settings";
 import GamePreview from "@/components/GamePreview";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -21,13 +22,13 @@ export default function Home() {
   return (
     <main className="arcade">
       <nav>
-        <Brand />
+        <Brand /><div className="navTools"><Settings/>
         {ready && session && (
           <button onClick={() => setDialog("edit")}>
             {session.username} · Edit
           </button>
         )}
-      </nav>
+      </div></nav>
       <section className="picker">
         <h1>
           Pick a <em>game</em><span>.</span>

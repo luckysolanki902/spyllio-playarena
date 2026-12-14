@@ -1,89 +1,110 @@
-// Tiny sound effect system using Web Audio API — no external files needed
-const ctx = typeof window !== 'undefined' ? new (window.AudioContext || (window as any).webkitAudioContext)() : null;
-
-function ensureCtx() {
-  if (ctx && ctx.state === 'suspended') ctx.resume();
-}
-
-function play(freq: number, type: OscillatorType, duration: number, vol = 0.12) {
+const names = [
+  "tile",
+  "flip",
+  "draw",
+  "join",
+  "tick",
+  "go",
+  "correct",
+  "fail",
+  "win",
+  "theme",
+] as const;
+type Cue = (typeof names)[number];
+export const defaults = { music: 16, effects: 55, reduce: false };
+let prefs = defaults;
+let ctx: AudioContext | undefined, music: GainNode, effects: GainNode;
+const samples = new Map<Cue, AudioBuffer>();
+let lastTap = 0,
+  lastDraw = 0,
+  duckTimer: number;
+function levels() {
   if (!ctx) return;
-  ensureCtx();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  gain.gain.setValueAtTime(vol, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + duration);
+  music.gain.setTargetAtTime(prefs.music * 0.007, ctx.currentTime, 0.12);
+  effects.gain.setTargetAtTime(prefs.effects * 0.009, ctx.currentTime, 0.02);
 }
-
-function playSeq(notes: Array<{ f: number; d: number; delay: number }>, type: OscillatorType = 'sine', vol = 0.1) {
-  notes.forEach(({ f, d, delay }) => {
-    setTimeout(() => play(f, type, d, vol), delay * 1000);
-  });
+export function configure(next: typeof defaults) {
+  prefs = next;
+  levels();
+  document.documentElement.classList.toggle("still", next.reduce);
+  try {
+    localStorage.setItem("ghost.audio", JSON.stringify(next));
+  } catch {}
 }
-
+export function unlock() {
+  if (!window.AudioContext || document.hidden) return;
+  if (!ctx) {
+    const ac = (ctx = new AudioContext());
+    music = ac.createGain();
+    effects = ac.createGain();
+    music.gain.value = 0;
+    music.connect(ac.destination);
+    effects.connect(ac.destination);
+    levels();
+    names.forEach(async (name) => {
+      try {
+        const data = await fetch("/audio/" + name + ".mp3");
+        const buffer = await ac.decodeAudioData(await data.arrayBuffer());
+        samples.set(name, buffer);
+        if (name === "theme") {
+          const loop = ac.createBufferSource();
+          loop.buffer = buffer;
+          loop.loop = true;
+          loop.connect(music);
+          loop.start();
+        }
+      } catch {
+        /* The match works offline from the sound assets. */
+      }
+    });
+  }
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
+}
+export function visibility() {
+  if (document.hidden) void ctx?.suspend();
+  else if (ctx) unlock();
+}
+function cue(name: Cue, gain = 1, rate = 1) {
+  const sample = samples.get(name);
+  if (
+    !ctx ||
+    !sample ||
+    document.hidden ||
+    !prefs.effects ||
+    ctx.state !== "running"
+  )
+    return;
+  if (name === "tile" && performance.now() - lastTap < 45) return;
+  if (name === "tile") lastTap = performance.now();
+  if (name === "draw" && performance.now() - lastDraw < 220) return;
+  if (name === "draw") lastDraw = performance.now();
+  if (name === "win" || name === "correct" || name === "go") {
+    music.gain.setTargetAtTime(prefs.music * 0.002, ctx.currentTime, 0.03);
+    clearTimeout(duckTimer);
+    duckTimer = window.setTimeout(levels, sample.duration * 900);
+  }
+  const source = ctx.createBufferSource(),
+    level = ctx.createGain();
+  source.buffer = sample;
+  source.playbackRate.value = rate;
+  level.gain.value = gain;
+  source.connect(level);
+  level.connect(effects);
+  source.start();
+}
 export const sfx = {
-  /** Soft click — button press, key tap */
-  click: () => play(800, 'sine', 0.08, 0.06),
-
-  /** Pop — tile placed */
-  pop: () => play(520, 'sine', 0.12, 0.08),
-
-  /** Correct — green tile */
-  correct: () => playSeq([
-    { f: 523, d: 0.15, delay: 0 },
-    { f: 659, d: 0.2, delay: 0.1 },
-  ], 'sine', 0.1),
-
-  /** Win — all correct */
-  win: () => playSeq([
-    { f: 523, d: 0.15, delay: 0 },
-    { f: 659, d: 0.15, delay: 0.1 },
-    { f: 784, d: 0.15, delay: 0.2 },
-    { f: 1047, d: 0.3, delay: 0.3 },
-  ], 'sine', 0.12),
-
-  /** Fail — wrong guess shake */
-  fail: () => play(200, 'triangle', 0.2, 0.08),
-
-  /** Flip — tile revealing */
-  flip: () => play(440, 'sine', 0.06, 0.04),
-
-  /** Join — player entered */
-  join: () => playSeq([
-    { f: 440, d: 0.1, delay: 0 },
-    { f: 554, d: 0.15, delay: 0.08 },
-  ], 'sine', 0.08),
-
-  /** Countdown tick */
-  tick: () => play(600, 'sine', 0.1, 0.06),
-
-  /** Go — game start */
-  go: () => playSeq([
-    { f: 523, d: 0.12, delay: 0 },
-    { f: 784, d: 0.2, delay: 0.08 },
-  ], 'triangle', 0.1),
-
-  /** Send — chat message */
-  send: () => play(700, 'sine', 0.06, 0.04),
-
-  /** Hover — subtle */
-  hover: () => play(900, 'sine', 0.04, 0.02),
-
-  /** Draw stroke — subtle brushstroke */
-  draw: () => play(300, 'sine', 0.05, 0.03),
-
-  /** Correct guess — triumphant arpeggio */
-  guess: () => playSeq([
-    { f: 523, d: 0.1, delay: 0 },
-    { f: 784, d: 0.15, delay: 0.08 },
-    { f: 1047, d: 0.2, delay: 0.18 },
-  ], 'sine', 0.1),
-
-  /** Hint reveal — gentle chime */
-  reveal: () => play(660, 'triangle', 0.15, 0.07),
+  click: () => cue("tile", 0.46, 0.91),
+  pop: () => cue("tile", 0.56, 0.98 + Math.random() * 0.12),
+  correct: () => cue("correct", 0.72),
+  win: () => cue("win"),
+  fail: () => cue("fail", 0.65),
+  flip: () => cue("flip", 0.46),
+  join: () => cue("join", 0.65),
+  tick: () => cue("tick", 0.48),
+  go: () => cue("go", 0.76),
+  send: () => cue("flip", 0.48, 1.22),
+  hover: () => cue("tile", 0.14, 1.18),
+  draw: () => cue("draw", 0.32, 0.9 + Math.random() * 0.2),
+  guess: () => cue("correct"),
+  reveal: () => cue("join", 0.52, 1.3),
 };

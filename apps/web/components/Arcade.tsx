@@ -1,4 +1,5 @@
 "use client";
+import Icon from "@/components/Icon";
 import { useEffect, useRef, useState } from "react";
 import { validateUsername } from "@playarena/shared";
 import { useSessionStore } from "@/lib/store";
@@ -91,7 +92,7 @@ export function NameDialog({
           disabled={busy}
           onClick={close}
         >
-          ×
+          <Icon name="close" size={18}/>
         </button>
         <h2 id="nameTitle">
           {game ? "Play " + games[game].name : "Change name"}

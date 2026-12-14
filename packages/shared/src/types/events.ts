@@ -1,6 +1,7 @@
 // ─── Lobby Socket Events ───
 
 export interface LobbyClientEvents {
+  'lobby:vote': {roomId: string; ready:boolean};
   'lobby:quick-match': { game: string };
   'lobby:cancel-match': Record<string, never>;
   'lobby:join-room': { roomId?: string; code?: string };
@@ -11,6 +12,10 @@ export interface LobbyClientEvents {
 }
 
 export interface LobbyServerEvents {
+  'lobby:votes': {votes:string[]};
+  'lobby:reset': undefined;
+  'lobby:auto-start': {secondsLeft:number};
+  'lobby:auto-start-cancelled': undefined;
   'lobby:matched': { roomId: string };
   'lobby:match-progress': { searching: boolean; elapsed: number };
   'lobby:room-joined': { room: import('./common').Room };
@@ -26,7 +31,6 @@ export interface LobbyServerEvents {
 
 export interface ChatClientEvents {
   'chat:message': { roomId: string; text: string };
-  'chat:reaction': { roomId: string; emoji: string };
 }
 
 export interface ChatServerEvents {
@@ -37,5 +41,4 @@ export interface ChatServerEvents {
     timestamp: number;
   };
   'chat:system': { text: string; type: 'info' | 'warning' | 'success' };
-  'chat:reaction': { sessionId: string; username: string; emoji: string };
 }

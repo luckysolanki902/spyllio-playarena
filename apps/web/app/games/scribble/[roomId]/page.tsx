@@ -1,5 +1,8 @@
 "use client";
-import GamePreview from "@/components/GamePreview";
+import Icon from "@/components/Icon";
+import Settings from "@/components/Settings";
+import {MatchLobby,MatchResults} from "@/components/Match";
+import type {Recap,TeamScore} from "@playarena/shared";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -16,10 +19,6 @@ type Phase = "lobby" | "countdown" | "choosing" | "drawing" | "round-end" | "gam
 interface Player { sessionId: string; username: string; isHost: boolean; }
 interface ScribblePlayer { sessionId: string; username: string; score: number; roundScore: number; hasGuessed: boolean; isDrawing: boolean; }
 
-function ordinal(n: number) {
-  if (n === 1) return "1st"; if (n === 2) return "2nd"; if (n === 3) return "3rd"; return `${n}th`;
-}
-
 function avatarColor(name: string) {
   const hue = name.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
   return `hsl(${hue},62%,29%)`;
@@ -33,7 +32,7 @@ export default function ScribbleRoom() {
 
   const [phase, setPhase] = useState<Phase>("lobby");
   const [players, setPlayers] = useState<Player[]>([]);
-  const playersRef = useRef<Player[]>([]);
+
   const [visibility, setVisibility] = useState<"public" | "private">("private");
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [autoStartSeconds, setAutoStartSeconds] = useState<number | null>(null);
@@ -55,11 +54,10 @@ export default function ScribbleRoom() {
   const [strokes, setStrokes] = useState<DrawStroke[]>([]);
   const [remotePoints, setRemotePoints] = useState<DrawPoint[]>([]);
 
-  // Round result
-  const [roundWord, setRoundWord] = useState("");
-  const [roundRankings, setRoundRankings] = useState<Array<{ sessionId: string; username: string; score: number; roundScore: number }>>([]);
-  const [finalRankings, setFinalRankings] = useState<Array<{ sessionId: string; username: string; totalScore: number }>>([]);
-
+  const [votes,setVotes]=useState<string[]>([])
+  const [recap,setRecap]=useState<Recap|null>(null)
+  const [error,setError]=useState("")
+  const [team,setTeam]=useState<TeamScore>()
   // Chat & guessing
   const [messages, setMessages] = useState<Array<{ username: string; text: string; type: "chat" | "close" | "correct" | "system"; timestamp: number }>>([]);
   const [guessInput, setGuessInput] = useState("");
@@ -86,23 +84,38 @@ export default function ScribbleRoom() {
     const socket = connectSocket();
     socketRef.current = socket;
 
-    socket.emit("lobby:join-room", { roomId });
+    const join=()=>socket.emit("lobby:join-room",{roomId})
+    if(socket.connected)join()
+    socket.on("connect",join)
+    socket.on("lobby:votes",data=>setVotes(data.votes))
+    socket.on("lobby:reset",()=>{setPhase("lobby");setAutoStartSeconds(null);if(timerRef.current)clearInterval(timerRef.current)})
+    function clock(seconds:number){
+      if(timerRef.current)clearInterval(timerRef.current)
+      const end=Date.now()+seconds*1000
+      let last=seconds
+      timerRef.current=setInterval(()=>{
+        const left=Math.max(0,Math.ceil((end-Date.now())/1000))
+        if(left!==last && (left===10 || (left>0&&left<=3)))sfx.tick()
+        last=left;setTimeLeft(left)
+        if(!left&&timerRef.current)clearInterval(timerRef.current)
+      },200)
+    }
 
     socket.on("lobby:room-joined", ({ room }) => {
-      setPlayers(room.players);
-      playersRef.current = room.players;
+      setError("");setPlayers(room.players);
+
       setVisibility(room.visibility);
       if (room.code) setRoomCode(room.code);
       sfx.join();
     });
     socket.on("lobby:player-joined", ({ player }) => {
-      setPlayers((prev) => { const next = [...prev.filter((p) => p.sessionId !== player.sessionId), player]; playersRef.current = next; return next; });
+      setPlayers((prev) => { const next = [...prev.filter((p) => p.sessionId !== player.sessionId), player]; return next; });
       sfx.join();
     });
-    socket.on("lobby:player-left", ({ sessionId: sid }) => setPlayers((prev) => { const next = prev.filter((p) => p.sessionId !== sid); playersRef.current = next; return next; }));
+    socket.on("lobby:player-left", ({ sessionId: sid }) => setPlayers((prev) => { const next = prev.filter((p) => p.sessionId !== sid); return next; }));
     socket.on("lobby:room-updated", ({ room }) => {
-      setPlayers(room.players);
-      playersRef.current = room.players;
+      setError("");setPlayers(room.players);
+
       setVisibility(room.visibility);
       if (room.code) setRoomCode(room.code);
     });
@@ -116,38 +129,21 @@ export default function ScribbleRoom() {
     });
 
     socket.on("lobby:game-starting", ({ countdown: c }) => {
-      setPhase("countdown");
-      setCountdown(c);
-      sfx.tick();
-      const interval = setInterval(() => {
-        setCountdown((prev) => {
-          if (prev <= 1) { clearInterval(interval); sfx.go(); return 0; }
-          sfx.tick(); return prev - 1;
-        });
-      }, 1000);
-    });
+      setPhase("countdown");setVotes([]);setRecap(null);setAutoStartSeconds(null)
+      setCountdown(c);sfx.tick()
+      if(timerRef.current)clearInterval(timerRef.current)
+      timerRef.current=setInterval(()=>{if(--c>0){setCountdown(c);sfx.tick()}else if(timerRef.current)clearInterval(timerRef.current)},1000)
+    })
 
-    socket.on("scribble:round-start", ({ round: r, totalRounds: tr, drawerId, drawerUsername: dName }) => {
-      setPhase("choosing");
+    socket.on("scribble:round-start", ({ round: r, totalRounds: tr, drawerId, drawerUsername: dName, team, players }) => {
+      setPhase("choosing");setTeam(team);setGamePlayers(players);setMessages([]);setMyPoints(0);setGuessInput("");setTimeLeft(12);clock(12);
       setRound(r); setTotalRounds(tr);
       setIsDrawer(drawerId === session.sessionId);
       setDrawerUsername(dName);
       setMyWord(""); setHintPattern(""); setWordChoices([]); setStrokes([]); setRemotePoints([]);
       setCanvasActive(false); setHasGuessedCorrectly(false);
-      if (timerRef.current) clearInterval(timerRef.current);
-      // Initialize or reset scoreboard
-      setGamePlayers((prev) => {
-        if (prev.length === 0) {
-          return playersRef.current.map((p) => ({
-            sessionId: p.sessionId, username: p.username, score: 0, roundScore: 0,
-            hasGuessed: false, isDrawing: p.sessionId === drawerId,
-          }));
-        }
-        return prev.map((p) => ({ ...p, roundScore: 0, hasGuessed: false, isDrawing: p.sessionId === drawerId }));
-      });
-    });
-
-    // Word choices only reach the drawer socket
+    })
+        // Word choices only reach the drawer socket
     socket.on("scribble:word-choices", ({ drawerId, words }: { drawerId: string; words: string[] }) => {
       if (drawerId === session.sessionId) setWordChoices(words);
     });
@@ -164,13 +160,7 @@ export default function ScribbleRoom() {
     socket.on("scribble:drawing-started", ({ timeLimit: tl, wordLength: wl, hintPattern: hp }) => {
       setPhase("drawing"); setTimeLimit(tl); setWordLength(wl); setHintPattern(hp);
       setTimeLeft(tl); setCanvasActive(true);
-      if (timerRef.current) clearInterval(timerRef.current);
-      timerRef.current = setInterval(() => {
-        setTimeLeft((prev) => {
-          if (prev <= 1) { if (timerRef.current) clearInterval(timerRef.current); return 0; }
-          return prev - 1;
-        });
-      }, 1000);
+      clock(tl)
       sfx.go();
     });
 
@@ -190,26 +180,22 @@ export default function ScribbleRoom() {
       setHintPattern(pattern); sfx.pop();
     });
 
-    socket.on("scribble:player-guessed", ({ sessionId: sid, username: uname, points: pts, guessedCount }: { sessionId: string; username: string; points: number; guessedCount: number }) => {
-      setGamePlayers((prev) => prev.map((p) => {
-        if (p.sessionId === sid) return { ...p, hasGuessed: true, score: p.score + pts, roundScore: (p.roundScore ?? 0) + pts };
-        if (p.isDrawing) return { ...p, score: p.score + 15, roundScore: (p.roundScore ?? 0) + 15 };
-        return p;
-      }));
+    socket.on("scribble:player-guessed", ({players,team,username:uname,points:pts})=>{
+      setTeam(team);setGamePlayers(players)
       setMessages((prev) => [...prev, { username: uname, text: `guessed the word! +${pts}`, type: "correct" as const, timestamp: Date.now() }]);
       sfx.correct();
-      void guessedCount;
+
     });
 
     socket.on("scribble:correct-guess", ({ points: pts }: { points: number }) => {
       setHasGuessedCorrectly(true);
       setMyPoints(pts);
-      showToast(`🎉 Correct! +${pts} points`, 2500);
-      sfx.win();
+      showToast(`Correct! +${pts} points`, 2500);
+
     });
 
     socket.on("scribble:close-guess", ({ text }: { text: string }) => {
-      showToast(`🤏 So close! "${text}" is almost it...`, 2000);
+      showToast(`So close! "${text}" is almost it...`, 2000);
       sfx.pop();
     });
 
@@ -217,22 +203,20 @@ export default function ScribbleRoom() {
       setMessages((prev) => [...prev.slice(-79), { ...msg }]);
     });
 
-    socket.on("scribble:round-end", ({ word, rankings, nextRoundIn }: { word: string; rankings: Array<{ sessionId: string; username: string; score: number; roundScore: number }>; nextRoundIn: number }) => {
-      setPhase("round-end"); setRoundWord(word); setRoundRankings(rankings);
-      // Sync live scoreboard from authoritative server rankings
-      setGamePlayers(rankings.map((r) => ({ ...r, hasGuessed: true, isDrawing: false })));
-      setCanvasActive(false);
-      if (timerRef.current) clearInterval(timerRef.current);
-      void nextRoundIn;
-    });
-
-    socket.on("scribble:game-end", ({ finalRankings: fr }: { finalRankings: Array<{ sessionId: string; username: string; totalScore: number }> }) => {
-      setPhase("game-end"); setFinalRankings(fr); sfx.win();
-    });
-
+    socket.on("scribble:round-end",(data:Recap)=>{
+      if(timerRef.current)clearInterval(timerRef.current)
+      setToast("");setRecap(data);setPhase(data.nextRoundIn?"round-end":"game-end")
+      setCanvasActive(false)
+      setGamePlayers((data.standings??[]).map(p=>({...p,score:p.totalScore,isDrawing:false,hasGuessed:false})))
+    })
+    socket.on("scribble:game-end",({interrupted})=>{
+      if(!interrupted)return
+      if(timerRef.current)clearInterval(timerRef.current)
+      setRecap({interrupted:true,standings:[],word:"",nextRoundIn:0});setPhase("game-end")
+    })
     // Reconnection — restore game state after tab switch / disconnect
     socket.on("scribble:rejoin-state", (state: {
-      phase: string; round: number; totalRounds: number;
+      team?:TeamScore;phase: string; round: number; totalRounds: number;
       drawerId: string; drawerUsername: string; isDrawer: boolean;
       word: string; hintPattern: string; wordLength: number;
       timeLimit: number; elapsed: number; strokes: DrawStroke[];
@@ -241,7 +225,7 @@ export default function ScribbleRoom() {
       setRound(state.round); setTotalRounds(state.totalRounds);
       setIsDrawer(state.isDrawer); setDrawerUsername(state.drawerUsername);
       setHintPattern(state.hintPattern); setWordLength(state.wordLength);
-      setGamePlayers(state.players);
+      setGamePlayers(state.players);setTeam(state.team);
       if (state.isDrawer && state.word) setMyWord(state.word);
 
       if (state.phase === "drawing") {
@@ -251,23 +235,16 @@ export default function ScribbleRoom() {
         setTimeLeft(remaining); setCanvasActive(true);
         // Replay strokes on canvas
         setStrokes(state.strokes);
-        // Start client-side timer from remaining time
-        if (timerRef.current) clearInterval(timerRef.current);
-        timerRef.current = setInterval(() => {
-          setTimeLeft((prev) => {
-            if (prev <= 1) { if (timerRef.current) clearInterval(timerRef.current); return 0; }
-            return prev - 1;
-          });
-        }, 1000);
+        clock(remaining)
         // Mark if we already guessed
         const me = state.players.find((p) => p.sessionId === session.sessionId);
-        if (me?.hasGuessed) setHasGuessedCorrectly(true);
+        setHasGuessedCorrectly(!!me?.hasGuessed);setMyPoints(me?.roundScore??0);
       } else if (state.phase === "choosing") {
         setPhase("choosing");
       }
     });
 
-    socket.on("lobby:error", ({ message }: { message: string }) => { showToast(message, 3000); sfx.fail(); });
+    socket.on("lobby:error", ({ message }: { message: string }) => { setError(message);setPhase("lobby");sfx.fail(); });
 
     return () => {
       socket.emit("lobby:leave-room", { roomId });
@@ -290,6 +267,7 @@ export default function ScribbleRoom() {
   };
 
   const sendDraw = useCallback((points: DrawPoint[]) => {
+    if(points.some(p=>p.type==="start"))sfx.draw()
     socketRef.current?.emit("scribble:draw", { roomId, points });
   }, [roomId]);
 
@@ -317,9 +295,11 @@ export default function ScribbleRoom() {
   const timerPct = timeLeft / timeLimit;
 
   if (!session) return null;
+  const match={game:"scribble" as const,players,id:session.sessionId,votes,vote:()=>socketRef.current?.emit("lobby:vote",{roomId,ready:!votes.includes(session.sessionId)})}
+
 
   // Shared player list for scoreboard (game players or lobby players)
-  const scoreboardPlayers = gamePlayers.length > 0 ? gamePlayers : players.map((p) => ({
+  const scoreboardPlayers = gamePlayers.length > 0 ? gamePlayers.filter(p=>players.some(other=>other.sessionId===p.sessionId)).sort((a,b)=>b.score-a.score) : players.map((p) => ({
     sessionId: p.sessionId, username: p.username, score: 0, roundScore: 0, hasGuessed: false, isDrawing: false,
   }));
 
@@ -328,13 +308,13 @@ export default function ScribbleRoom() {
 
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between px-4 py-3 shrink-0 border-b" style={{ borderColor: "var(--border-subtle)" }}>
-        <Link href="/games/scribble" className="flex items-center gap-1.5 hover:opacity-70 transition-opacity" onClick={() => sfx.click()}>
+        <div className="navTools"><Link href="/games/scribble" className="flex items-center gap-1.5 hover:opacity-70 transition-opacity" onClick={() => sfx.click()}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
           <span className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>Leave</span>
-        </Link>
+        </Link><Settings/></div>
         <div className="text-center">
           <div className="flex items-center gap-1.5 justify-center">
-            <span className="text-base">🎨</span>
+            <span style={{color:"var(--accent-warm)"}}><Icon name="scribble" size={21}/></span>
             <span className="text-base font-extrabold" style={{ color: "var(--text-primary)" }}>Scribble</span>
           </div>
           {phase === "drawing" && (
@@ -342,14 +322,14 @@ export default function ScribbleRoom() {
               <span className="text-[11px] font-bold tabular-nums" style={{ color: timerLeft(timeLeft, timeLimit) }}>
                 Round {round}/{totalRounds} · {formatTime(timeLeft)}
               </span>
-              <div className="w-20 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
+              <div className="hidden sm:block w-20 h-1.5 rounded-full overflow-hidden" style={{ background: "var(--bg-elevated)" }}>
                 <motion.div className="h-full rounded-full" style={{ background: timerLeft(timeLeft, timeLimit), width: `${timerPct * 100}%` }} />
               </div>
             </div>
           )}
           {phase === "choosing" && (
             <p className="text-[11px] font-bold" style={{ color: "var(--accent-warm)" }}>
-              {isDrawer ? "Choose your word!" : `${drawerUsername} is choosing...`}
+              {isDrawer ? "Choose a word" : `${drawerUsername} is choosing`} · {timeLeft}s
             </p>
           )}
         </div>
@@ -371,88 +351,15 @@ export default function ScribbleRoom() {
 
       {/* Main */}
       <div className="relative z-10 flex flex-1 overflow-hidden">
-        {/* === LOBBY === */}
-        {(phase === "lobby" || phase === "countdown") && (
-          <div className="flex-1 flex flex-col items-center overflow-y-auto safeCenter gap-4 p-4">
-            {phase === "countdown" ? (
-              <motion.div key={countdown} initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-                transition={{ duration: 0.4, type: "spring", stiffness: 200 }}
-                className="text-7xl font-black" style={{ color: "var(--accent-warm)", textShadow: "0 0 40px rgba(255,209,102,0.4)" }}>
-                {countdown > 0 ? countdown : "Draw!"}
-              </motion.div>
-            ) : (
-              <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-4">
-                <GamePreview game="scribble" room />
-                <div className="text-center">
-                  <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>{players.length < 2 ? "Invite a friend" : "Ready to play"}</h2>
-                  <p className="text-xs" style={{ color: "var(--text-muted)" }}>{players.length} in room · need at least 2</p>
-                </div>
-                <div className="flex flex-wrap gap-2 justify-center">
-                  {players.map((p, i) => (
-                    <motion.div key={p.sessionId} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.08 }}
-                      className="flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-bold"
-                      style={{ background: "var(--bg-card)", border: "1px solid var(--border-default)" }}>
-                      <div className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold"
-                        style={{ background: avatarColor(p.username), color: "#fff" }}>
-                        {p.username[0].toUpperCase()}
-                      </div>
-                      <span style={{ color: "var(--text-primary)" }}>{p.username}</span>
-                      {p.isHost && visibility === "private" && <span className="text-[10px] px-1 rounded-full" style={{ background: "rgba(255,209,102,0.15)", color: "var(--accent-warm)" }}>Host</span>}
-                    </motion.div>
-                  ))}
-                </div>
-                <div className="flex gap-1.5">
-                  {[0, 1, 2].map((i) => (
-                    <motion.div key={i} className="w-2 h-2 rounded-full" style={{ background: "var(--accent-warm)" }}
-                      animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 1.5, repeat: Infinity, delay: i * 0.3 }} />
-                  ))}
-                </div>
-                {isHost ? (
-                  visibility === "private" ? (
-                    <button onClick={startGame} disabled={players.length < 2}
-                      className="btn-game px-8 py-3 rounded-2xl font-bold text-sm cursor-pointer disabled:opacity-40"
-                      style={{ background: "var(--accent-warm)", color: "var(--bg-primary)" }}>
-                      {players.length < 2 ? "Waiting for players..." : "Start Game 🎨"}
-                    </button>
-                  ) : (
-                    <p className="text-sm font-bold tabular-nums" style={{ color: "var(--accent-warm)" }}>
-                      {autoStartSeconds !== null ? `Starting in ${autoStartSeconds}s...` : "Waiting for players..."}
-                    </p>
-                  )
-                ) : (
-                  visibility === "private" ? (
-                    <p className="text-xs" style={{ color: "var(--text-muted)" }}>Waiting for the host to start...</p>
-                  ) : (
-                    <p className="text-sm font-bold tabular-nums" style={{ color: "var(--accent-warm)" }}>
-                      {autoStartSeconds !== null ? `Starting in ${autoStartSeconds}s...` : "Waiting for players..."}
-                    </p>
-                  )
-                )}
-                {visibility === "private" && roomCode && (
-                  <div className="invite">
-                  <span>Room code <strong>{roomCode}</strong></span>
-                  <button onClick={async () => {
-                    try { await navigator.clipboard.writeText(roomCode); showToast("Code copied"); }
-                    catch { showToast("Select the code to copy it"); }
-                  }}>Copy code</button>
-                  <button onClick={async () => {
-                    try { await navigator.clipboard.writeText(window.location.href); showToast("Invite link copied"); }
-                    catch { showToast("Copy the address from your browser"); }
-                  }}>Copy link</button>
-                </div>
-                )}
-              </motion.div>
-            )}
-          </div>
-        )}
-
+        {phase==="lobby"&&<MatchLobby {...match} error={error} code={roomCode} privateRoom={visibility==="private"} host={isHost} start={startGame} seconds={autoStartSeconds}/>}
+        {phase==="countdown"&&<div className="m-auto text-center"><p className="font-bold">Get ready</p><strong key={countdown} className="block text-7xl font-black text-emerald-700" style={{animation:"popScore .45s ease-out"}}>{countdown}</strong></div>}
         {/* === CHOOSING === */}
         {phase === "choosing" && (
           <div className="flex-1 flex flex-col items-center overflow-y-auto safeCenter gap-4 p-4">
             {isDrawer ? (
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex w-full max-w-5xl flex-col items-center gap-5">
                 <div className="text-center">
-                  <p className="text-lg font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>🖌️ Pick your word!</p>
+                  <p className="text-lg font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>Pick your word</p>
                   <p className="text-xs" style={{ color: "var(--text-muted)" }}>Others will try to guess what you draw</p>
                 </div>
                 <div className="grid w-full max-w-4xl gap-3 sm:grid-cols-3">
@@ -474,7 +381,7 @@ export default function ScribbleRoom() {
               </motion.div>
             ) : (
               <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-4 text-center">
-                <div className="text-5xl animate-float">🖌️</div>
+                <div className="text-5xl animate-float text-amber-800"><Icon name="scribble" size={46}/></div>
                 <h3 className="text-lg font-extrabold" style={{ color: "var(--text-primary)" }}>{drawerUsername} is choosing a word...</h3>
                 <div className="flex gap-1">
                   {[0, 1, 2].map((i) => (
@@ -492,7 +399,7 @@ export default function ScribbleRoom() {
           <>
             {/* Left/Main: Canvas area (full on mobile, flex-1 on desktop) */}
             <div className="flex-1 flex flex-col p-2 sm:p-3 overflow-hidden" style={{ minWidth: 0 }}>
-              {/* Word display */}
+              {team&&<div className="livePoints text-center">Team · {team.total} / 600 pts</div>}
               <div className="flex items-center justify-between mb-1.5 px-1 shrink-0">
                 <div className="text-center flex-1 min-w-0">
                   {isDrawer ? (
@@ -516,7 +423,7 @@ export default function ScribbleRoom() {
                 {hasGuessedCorrectly && !isDrawer && (
                   <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-xs font-bold px-2 py-1 rounded-xl"
                     style={{ background: "rgba(78,205,196,0.15)", color: "var(--accent-primary)" }}>
-                    ✓ +{myPoints}pts
+                    <Icon name="check" size={14}/> +{myPoints}pts
                   </motion.div>
                 )}
               </div>
@@ -530,9 +437,9 @@ export default function ScribbleRoom() {
                     <div className="w-4 h-4 rounded-full flex items-center justify-center text-[8px] font-bold"
                       style={{ background: avatarColor(p.username), color: "#fff" }}>{p.username[0].toUpperCase()}</div>
                     {p.username}
-                    {p.isDrawing && <span>🖌️</span>}
-                    {p.hasGuessed && !p.isDrawing && <span>✓</span>}
-                    <span className="ml-0.5" style={{ color: "var(--accent-warm)" }}>{p.score}</span>
+                    {p.isDrawing && <span><Icon name="pen" size={13}/></span>}
+                    {p.hasGuessed && !p.isDrawing && <span><Icon name="check" size={14}/></span>}
+                    <span className="ml-0.5" style={{ color: "var(--accent-warm)" }}>{team?"":p.score}</span>
                   </div>
                 ))}
               </div>
@@ -548,7 +455,7 @@ export default function ScribbleRoom() {
                 <div className="flex gap-2 mt-2 shrink-0">
                   <input value={guessInput} onChange={(e) => setGuessInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && sendGuess()}
-                    placeholder={hasGuessedCorrectly ? "You guessed it! 🎉" : "Type your guess..."}
+                    placeholder={hasGuessedCorrectly ? "You guessed it!" : "Type your guess..."}
                     disabled={hasGuessedCorrectly}
                     autoComplete="off" autoCorrect="off" className="min-w-0 flex-1 h-11 px-4 rounded-xl text-base font-semibold outline-none"
                     style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-default)", color: "var(--text-primary)" }}
@@ -578,10 +485,10 @@ export default function ScribbleRoom() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1">
                           <span className="text-[11px] font-bold truncate" style={{ color: "var(--text-primary)" }}>{p.username}</span>
-                          {p.isDrawing && <span className="text-[9px]">🖌️</span>}
-                          {p.hasGuessed && <span className="text-[9px]">✓</span>}
+                          {p.isDrawing && <span className="text-[9px]"><Icon name="pen" size={13}/></span>}
+                          {p.hasGuessed && <span className="text-[9px]"><Icon name="check" size={14}/></span>}
                         </div>
-                        <span className="text-[10px] tabular-nums" style={{ color: "var(--accent-warm)" }}>{p.score}pts</span>
+                        <span className="text-[10px] tabular-nums" style={{ color: "var(--accent-warm)" }}>{team?"":p.score+" pts"}</span>
                       </div>
                     </div>
                   ))}
@@ -607,7 +514,7 @@ export default function ScribbleRoom() {
 
             {/* Mobile chat */}
             <button
-              className="md:hidden fixed top-3 right-4 z-40 w-10 h-10 rounded-full flex items-center justify-center shadow-lg cursor-pointer"
+              className="md:hidden fixed top-2 right-3 z-40 w-10 h-10 rounded-full flex items-center justify-center shadow-lg cursor-pointer"
               style={{ background: "var(--accent-warm)", color: "var(--bg-primary)", boxShadow: "0 4px 20px rgba(255,209,102,0.4)" }}
               onClick={() => setMobileChatOpen(true)}
               aria-label="Open chat">
@@ -643,7 +550,7 @@ export default function ScribbleRoom() {
                       <p className="text-sm font-extrabold" style={{ color: "var(--text-primary)" }}>Players &amp; Chat</p>
                       <button onClick={() => setMobileChatOpen(false)}
                         className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer"
-                        style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}>✕</button>
+                        aria-label="Close chat" style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}><Icon name="close" size={18}/></button>
                     </div>
                     {/* Scores strip */}
                     <div className="flex items-center gap-3 px-4 py-2 overflow-x-auto shrink-0 border-b" style={{ borderColor: "var(--border-subtle)" }}>
@@ -652,11 +559,11 @@ export default function ScribbleRoom() {
                           <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold relative"
                             style={{ background: avatarColor(p.username), color: "#fff" }}>
                             {p.username[0].toUpperCase()}
-                            {p.isDrawing && <span className="absolute -bottom-0.5 -right-0.5 text-[10px]">🖌️</span>}
-                            {p.hasGuessed && !p.isDrawing && <span className="absolute -bottom-0.5 -right-0.5 text-[9px]">✓</span>}
+                            {p.isDrawing && <span className="absolute -bottom-0.5 -right-0.5 text-[10px]"><Icon name="pen" size={13}/></span>}
+                            {p.hasGuessed && !p.isDrawing && <span className="absolute -bottom-0.5 -right-0.5 text-[9px]"><Icon name="check" size={14}/></span>}
                           </div>
                           <span className="text-[9px] font-bold truncate max-w-[3rem]" style={{ color: "var(--text-secondary)" }}>{p.username}</span>
-                          <span className="text-[10px] font-black tabular-nums" style={{ color: "var(--accent-warm)" }}>{p.score}</span>
+                          <span className="text-[10px] font-black tabular-nums" style={{ color: "var(--accent-warm)" }}>{team?"":p.score}</span>
                         </div>
                       ))}
                     </div>
@@ -680,7 +587,7 @@ export default function ScribbleRoom() {
                       <div className="flex gap-2 p-3 border-t shrink-0" style={{ borderColor: "var(--border-default)" }}>
                         <input value={guessInput} onChange={(e) => setGuessInput(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && sendGuess()}
-                          placeholder={hasGuessedCorrectly ? "You guessed it! 🎉" : "Guess the word..."}
+                          placeholder={hasGuessedCorrectly ? "You guessed it!" : "Guess the word..."}
                           disabled={hasGuessedCorrectly}
                           className="flex-1 h-10 px-3 rounded-xl text-sm font-semibold outline-none"
                           style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-default)", color: "var(--text-primary)" }}
@@ -697,142 +604,7 @@ export default function ScribbleRoom() {
           </>
         )}
 
-        {/* === ROUND END === */}
-        {phase === "round-end" && (
-          <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="flex-1 flex flex-col items-center justify-center gap-5 p-6">
-            <div className="text-center">
-              <h2 className="text-xl font-extrabold mb-1" style={{ color: "var(--text-primary)" }}>Round {round} over!</h2>
-              <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-                The word was <span className="inline-block font-extrabold capitalize leading-snug whitespace-normal break-words" style={{ color: "var(--accent-warm)" }}>{roundWord}</span>
-              </p>
-            </div>
-            {/* Personal rank message */}
-            {(() => {
-              const myRank = roundRankings.findIndex((r) => r.sessionId === session?.sessionId);
-              if (myRank === 0 && roundRankings[0]?.roundScore > 0) return (
-                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, delay: 0.2 }}
-                  className="text-2xl font-black" style={{ color: "var(--accent-warm)" }}>
-                  🏆 You won this round!
-                </motion.div>
-              );
-              if (myRank >= 0 && roundRankings[myRank]?.roundScore > 0) return (
-                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 300, delay: 0.2 }}
-                  className="text-lg font-bold" style={{ color: "var(--text-secondary)" }}>
-                  You came {ordinal(myRank + 1)}!
-                </motion.div>
-              );
-              return null;
-            })()}
-            <div className="flex flex-col gap-2 w-full max-w-xs">
-              {roundRankings.map((r, i) => (
-                <motion.div key={r.sessionId} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.08 }}
-                  className="flex items-center justify-between px-4 py-2.5 rounded-xl"
-                  style={{ background: "var(--bg-card)", border: i === 0 ? "1px solid var(--accent-warm)" : "1px solid var(--border-default)" }}>
-                  <span className="flex items-center gap-2">
-                    <span className="text-xs font-black w-6 text-center" style={{ color: i === 0 ? "var(--accent-warm)" : "var(--text-muted)" }}>
-                      {ordinal(i + 1)}
-                    </span>
-                    <div className="w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-bold"
-                      style={{ background: avatarColor(r.username), color: "#fff" }}>{r.username[0].toUpperCase()}</div>
-                    <span className="text-sm font-bold" style={{ color: "var(--text-primary)" }}>{r.username}</span>
-                  </span>
-                  <span className="flex items-center gap-2 text-xs font-bold">
-                    {r.roundScore > 0 && <span style={{ color: "var(--accent-primary)" }}>+{r.roundScore}</span>}
-                    <span className="tabular-nums" style={{ color: "var(--accent-warm)" }}>{r.score}pts</span>
-                  </span>
-                </motion.div>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="loading-spinner" style={{ width: 14, height: 14, borderTopColor: "var(--accent-warm)" }} />
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>Next round starting...</p>
-            </div>
-          </motion.div>
-        )}
-
-        {/* === GAME END === */}
-        {phase === "game-end" && (
-          <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="flex-1 flex flex-col items-center overflow-y-auto safeCenter gap-4 p-4">
-            {/* Confetti burst */}
-            <div className="fixed inset-0 pointer-events-none overflow-hidden z-40">
-              {Array.from({ length: 30 }).map((_, i) => (
-                <motion.div key={i}
-                  initial={{ y: -20, x: Math.random() * (typeof window !== "undefined" ? window.innerWidth : 400), opacity: 1, rotate: 0 }}
-                  animate={{ y: (typeof window !== "undefined" ? window.innerHeight : 800) + 50, opacity: 0, rotate: Math.random() * 720 - 360 }}
-                  transition={{ duration: 2 + Math.random() * 2, delay: Math.random() * 0.5, ease: "easeIn" }}
-                  className="absolute w-3 h-3 rounded-sm"
-                  style={{ background: ["#ffd166", "#4ecdc4", "#ff6b6b", "#a78bfa", "#22c55e"][i % 5] }}
-                />
-              ))}
-            </div>
-            {/* Personal rank celebration */}
-            {(() => {
-              const myRank = finalRankings.findIndex((r) => r.sessionId === session?.sessionId);
-              if (myRank === 0) return (
-                <motion.div initial={{ scale: 0, rotate: -10 }} animate={{ scale: 1, rotate: 0 }}
-                  transition={{ type: "spring", stiffness: 200, delay: 0.3 }}
-                  className="text-center">
-                  <div className="text-5xl mb-2">🏆</div>
-                  <h2 className="text-3xl font-black" style={{ color: "var(--accent-warm)" }}>You Won!</h2>
-                  <p className="text-sm font-bold mt-1" style={{ color: "var(--text-secondary)" }}>Woohoo! Artist supreme!</p>
-                </motion.div>
-              );
-              if (myRank === 1) return (
-                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
-                  className="text-center">
-                  <div className="text-4xl mb-2">🥈</div>
-                  <h2 className="text-2xl font-black" style={{ color: "var(--text-secondary)" }}>2nd Place!</h2>
-                  <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>So close!</p>
-                </motion.div>
-              );
-              if (myRank === 2) return (
-                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
-                  className="text-center">
-                  <div className="text-4xl mb-2">🥉</div>
-                  <h2 className="text-2xl font-black" style={{ color: "#954e13" }}>3rd Place!</h2>
-                  <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>Nice effort!</p>
-                </motion.div>
-              );
-              if (myRank >= 0) return (
-                <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
-                  className="text-center">
-                  <h2 className="text-2xl font-black" style={{ color: "var(--text-primary)" }}>You came {ordinal(myRank + 1)}</h2>
-                  <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>Better luck next time!</p>
-                </motion.div>
-              );
-              return null;
-            })()}
-            <div className="text-center">
-              <h2 className="text-xl font-black mb-1" style={{ color: "var(--text-primary)" }}>Game Over!</h2>
-              <p className="text-xs" style={{ color: "var(--text-muted)" }}>{totalRounds} rounds · {players.length} players</p>
-            </div>
-            <div className="flex flex-col gap-2 w-full max-w-xs">
-              {finalRankings.map((r, i) => (
-                <motion.div key={r.sessionId} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.12 }}
-                  className="flex items-center justify-between px-4 py-3 rounded-2xl"
-                  style={{
-                    background: i === 0 ? "var(--bg-elevated)" : "var(--bg-card)",
-                    border: i === 0 ? "2px solid var(--accent-warm)" : "1px solid var(--border-default)",
-                    boxShadow: i === 0 ? "0 4px 24px rgba(255,209,102,0.18)" : "none",
-                  }}>
-                  <span className="flex items-center gap-3">
-                    <span className="text-base font-black w-8 text-center">{["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`}</span>
-                    <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
-                      style={{ background: avatarColor(r.username), color: "#fff" }}>{r.username[0].toUpperCase()}</div>
-                    <span className="font-bold" style={{ color: "var(--text-primary)" }}>{r.username}</span>
-                  </span>
-                  <span className="font-black text-lg tabular-nums" style={{ color: "var(--accent-warm)" }}>{r.totalScore}</span>
-                </motion.div>
-              ))}
-            </div>
-            <div className="flex gap-3">
-              <Link href="/games/scribble" className="btn-game px-6 py-3 rounded-2xl font-bold text-sm"
-                style={{ background: "var(--accent-warm)", color: "var(--bg-primary)" }}>Play Again</Link>
-              <Link href="/" className="px-6 py-3 rounded-2xl font-bold text-sm"
-                style={{ background: "var(--bg-card)", border: "1px solid var(--border-default)", color: "var(--text-secondary)" }}>Home</Link>
-            </div>
-          </motion.div>
-        )}
+        {(phase==="round-end"||phase==="game-end")&&recap&&<MatchResults {...match} recap={recap} round={round} total={totalRounds}/>}
       </div>
 
 

@@ -1,3 +1,4 @@
+import {Preferences} from "@/components/Settings";
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import './globals.css';
@@ -45,7 +46,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={nunito.variable}>
       <body className={`min-h-screen antialiased ${nunito.className}`}>
-        {children}
+        <Preferences>{children}</Preferences>
       </body>
     </html>
   );

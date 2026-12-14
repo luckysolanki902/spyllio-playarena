@@ -1,4 +1,5 @@
 "use client";
+import Settings from "@/components/Settings";
 import GamePreview from "@/components/GamePreview";
 import { useState } from "react";
 import Guide from "./wordle/Guide";
@@ -48,14 +49,6 @@ export default function Lobby({ game }: { game: Game }) {
       let room: Room | undefined;
       if (mode === "join")
         room = (await request("/rooms/join", { code: code.trim() })).room;
-      if (mode === "public") {
-        const { rooms }: { rooms: Room[] } = await request(
-          "/rooms?game=" + game,
-        );
-        room = rooms
-          .filter((r) => r.status === "waiting" && r.players < r.maxPlayers)
-          .sort((a, b) => b.players - a.players)[0];
-      }
       if (!room)
         room = (await request("/rooms", {
           game,
@@ -76,9 +69,9 @@ export default function Lobby({ game }: { game: Game }) {
   return (
     <main className={"arcade " + game}>
       <nav>
-        <Brand />
+        <Brand /><div className="navTools"><Settings/>
         <Link href="/">← All games</Link>
-      </nav>
+      </div></nav>
       <section className="lobby panel">
         <div>
           <GamePreview game={game} />
@@ -89,6 +82,7 @@ export default function Lobby({ game }: { game: Game }) {
             </div>
             <p>{game === "wordle" ? info.description : info.rules}</p>
             {game === "wordle" && <Guide />}
+            <p className="matchNote">{game === "wordle" ? "Three rounds. Fewer guesses beat faster solves." : "Play as a team of two or compete with three or more."}</p>
           </div>
         </div>
         <div className="modes">
@@ -106,6 +100,7 @@ export default function Lobby({ game }: { game: Game }) {
             {busy === "public" ? "Finding a match…" : "Quick match"}{" "}
             <span>→</span>
           </button>
+          <p className="matchNote">Two players can opt in together. At three, a 30s countdown starts.</p>
           <button disabled={!!busy} onClick={() => play("private")}>
             {busy === "private" ? "Creating…" : "Create private room"}{" "}
             <span>+</span>

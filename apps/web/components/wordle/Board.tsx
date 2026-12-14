@@ -77,7 +77,7 @@ export default function WordleBoard({ guesses, currentGuess, maxAttempts, wordLe
   }
 
   return (
-    <div className="flex flex-col items-center gap-[5px] sm:gap-[6px]">
+    <div className="wordBoard flex flex-col items-center gap-[5px] sm:gap-[6px]">
       {rows.map((row, rowIdx) => {
         const isCurrentRow = rowIdx === guesses.length;
         return (

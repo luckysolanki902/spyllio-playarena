@@ -13,6 +13,7 @@ export async function healthRoutes(app: FastifyInstance) {
 
   app.get('/meta', async () => {
     return {
+      matchVersion: 2,
       games: [
         { id: 'wordle', name: 'Wordle', minPlayers: 1, maxPlayers: 6 },
         { id: 'scribble', name: 'Scribble', minPlayers: 2, maxPlayers: 8, wordCount: SCRIBBLE_WORD_COUNT },

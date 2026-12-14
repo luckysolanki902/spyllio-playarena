@@ -2,7 +2,7 @@ import type { Server as SocketIOServer } from 'socket.io';
 import { verifyToken } from './auth';
 import type { SessionStore } from './sessionStore';
 import type { RoomStore } from './roomStore';
-import { sanitizeText, validateChatMessage } from '@playarena/shared';
+import { GROUP_WAIT, ROUND_BREAK, sanitizeText, validateChatMessage } from '@playarena/shared';
 import type { DrawPoint, Direction } from '@playarena/shared';
 import { WordleEngine } from '../engine/wordle';
 import { ScribbleEngine } from '../engine/scribble';
@@ -20,11 +20,12 @@ const syncShotEngine = new SyncShotEngine();
 const roomTimers = new Map<string, ReturnType<typeof setTimeout>>();
 // Auto-start timers for public/quick-match rooms
 const autoStartTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; countdown: ReturnType<typeof setInterval> }>();
-const scribbleDisconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-// Auto-start delay in seconds (0 for instant start in dev)
-const AUTO_START_DELAY = parseInt(process.env.AUTO_START_DELAY || '15', 10);
-const SCRIBBLE_RECONNECT_GRACE_MS = 15_000;
+// Keep the last reveal only until the next round or the room is collected.
+const reveals = new WeakMap<object, {event:string; data:import("@playarena/shared").Recap; until:number}>();
+const votes = new Map<string, Set<string>>();
+const RECONNECT_GRACE_MS = 15_000;
 
 function clearRoomTimer(roomId: string) {
   const t = roomTimers.get(roomId);
@@ -40,48 +41,40 @@ function clearAutoStartTimer(roomId: string) {
   }
 }
 
-function getScribbleDisconnectKey(roomId: string, sessionId: string) {
+function getDisconnectKey(roomId: string, sessionId: string) {
   return `${roomId}:${sessionId}`;
 }
 
-function clearScribbleDisconnectTimer(roomId: string, sessionId: string) {
-  const key = getScribbleDisconnectKey(roomId, sessionId);
-  const timer = scribbleDisconnectTimers.get(key);
+function clearDisconnectTimer(roomId: string, sessionId: string) {
+  const key = getDisconnectKey(roomId, sessionId);
+  const timer = disconnectTimers.get(key);
   if (timer) {
     clearTimeout(timer);
-    scribbleDisconnectTimers.delete(key);
+    disconnectTimers.delete(key);
   }
 }
 
 function handleRoundEnd(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
-  clearRoomTimer(roomId);
   const result = wordleEngine.endRound(roomId);
   if (!result) return;
+  clearRoomTimer(roomId);
 
   const game = wordleEngine.getGame(roomId);
   if (!game) return;
 
-  if (game.status === 'finished') {
-    // All rounds done — send final rankings
-    const finalRankings = wordleEngine.getFinalRankings(roomId) ?? [];
-    io.to(roomId).emit('wordle:round-end', {
-      word: result.word,
-      rankings: result.rankings,
-      nextRoundIn: 0,
-    });
-    io.to(roomId).emit('wordle:game-end', { finalRankings });
+  const done = game.status === 'finished';
+  const reveal = {
+    ...result, standings: wordleEngine.standings(roomId), nextRoundIn: done ? 0 : ROUND_BREAK
+  };
+  const room = roomStore.get(roomId);
+  if(room) reveals.set(room, {event:'wordle:round-end',data:reveal,until:Date.now()+reveal.nextRoundIn*1000});
+  io.to(roomId).emit('wordle:round-end', reveal);
+  if (done) {
+    io.to(roomId).emit('wordle:game-end', { finalRankings: wordleEngine.getFinalRankings(roomId) });
     roomStore.setStatus(roomId, 'finished');
     wordleEngine.removeGame(roomId);
   } else {
-    // Next round in 5 seconds
-    io.to(roomId).emit('wordle:round-end', {
-      word: result.word,
-      rankings: result.rankings,
-      nextRoundIn: 5,
-    });
-    setTimeout(() => {
-      startNextRound(io, roomId, roomStore);
-    }, 5000);
+    roomTimers.set(roomId, setTimeout(() => startNextRound(io, roomId, roomStore), ROUND_BREAK * 1000));
   }
 }
 
@@ -90,6 +83,7 @@ function startNextRound(io: SocketIOServer, roomId: string, roomStore: RoomStore
   if (!room) return;
 
   const players = room.players.map((p) => ({ sessionId: p.sessionId, username: p.username }));
+  reveals.delete(room);
   const round = wordleEngine.startRound(roomId, players);
   if (!round) return;
 
@@ -97,6 +91,7 @@ function startNextRound(io: SocketIOServer, roomId: string, roomStore: RoomStore
     round: round.round,
     totalRounds: round.totalRounds,
     timeLimit: round.timeLimit,
+    standings: wordleEngine.standings(roomId),
     wordLength: round.wordLength,
   });
 
@@ -114,9 +109,16 @@ function startNextRound(io: SocketIOServer, roomId: string, roomStore: RoomStore
 const CHOOSE_TIMEOUT_MS = 12_000; // 12s to pick a word before auto-choosing
 
 function startScribbleRound(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
+  const room=roomStore.get(roomId);
+  if(!room)return;
+  const lastReveal = reveals.get(room);
+  reveals.delete(room);
   const roundMeta = scribbleEngine.startRound(roomId);
   if (!roundMeta) {
-    // Game over
+    // If the last scheduled drawer left during the break, finalize the previous reveal.
+    if (lastReveal) io.to(roomId).emit('scribble:round-end', {
+      ...lastReveal.data, nextRoundIn: 0, standings: lastReveal.data.standings.filter(row => room.players.some(player=>player.sessionId===row.sessionId))
+    });
     const finalRankings = scribbleEngine.getFinalRankings(roomId);
     io.to(roomId).emit('scribble:game-end', { finalRankings });
     roomStore.setStatus(roomId, 'finished');
@@ -126,6 +128,8 @@ function startScribbleRound(io: SocketIOServer, roomId: string, roomStore: RoomS
 
   // Send round-start to all — non-drawers see word length only
   io.to(roomId).emit('scribble:round-start', {
+    players: [...(scribbleEngine.getGame(roomId)?.players.values() ?? [])],
+    team: scribbleEngine.getGame(roomId)?.team,
     round: roundMeta.round,
     totalRounds: roundMeta.totalRounds,
     drawerId: roundMeta.drawerId,
@@ -162,11 +166,12 @@ function handleScribbleRoundEnd(io: SocketIOServer, roomId: string, roomStore: R
   const result = scribbleEngine.endRound(roomId);
   if (!result) return;
 
-  io.to(roomId).emit('scribble:round-end', {
-    word: result.word,
-    rankings: result.rankings,
-    nextRoundIn: result.isGameOver ? 0 : 5,
-  });
+  const reveal = {
+    ...result, nextRoundIn: result.isGameOver ? 0 : ROUND_BREAK,
+  };
+  const room = roomStore.get(roomId);
+  if(room) reveals.set(room, {event:'scribble:round-end',data:reveal,until:Date.now()+reveal.nextRoundIn*1000});
+  io.to(roomId).emit('scribble:round-end', reveal);
 
   if (result.isGameOver) {
     const finalRankings = scribbleEngine.getFinalRankings(roomId);
@@ -174,26 +179,27 @@ function handleScribbleRoundEnd(io: SocketIOServer, roomId: string, roomStore: R
     roomStore.setStatus(roomId, 'finished');
     scribbleEngine.removeGame(roomId);
   } else {
-    setTimeout(() => startScribbleRound(io, roomId, roomStore), 5000);
+    roomTimers.set(roomId, setTimeout(() => startScribbleRound(io, roomId, roomStore), ROUND_BREAK * 1000));
   }
 }
 
-function finalizeScribbleDeparture(
+function depart(
   io: SocketIOServer,
   roomId: string,
   sessionId: string,
   username: string,
   roomStore: RoomStore,
 ) {
-  clearScribbleDisconnectTimer(roomId, sessionId);
+  clearDisconnectTimer(roomId, sessionId);
 
   const scribbleGame = scribbleEngine.getGame(roomId);
   if (scribbleGame) {
     const removal = scribbleEngine.removePlayer(roomId, sessionId);
     if (removal) {
       if (removal.playersLeft < 2) {
-        const finalRankings = scribbleEngine.getFinalRankings(roomId);
-        io.to(roomId).emit('scribble:game-end', { finalRankings });
+        clearRoomTimer(roomId);
+        const room=roomStore.get(roomId);if(room)reveals.delete(room);
+        io.to(roomId).emit('scribble:game-end', { interrupted: true, finalRankings: [] });
         roomStore.setStatus(roomId, 'finished');
         scribbleEngine.removeGame(roomId);
       } else if (removal.wasDrawer || scribbleEngine.isRoundOver(roomId)) {
@@ -207,7 +213,28 @@ function finalizeScribbleDeparture(
 
   io.to(roomId).emit('lobby:player-left', { sessionId, username });
   const updated = roomStore.get(roomId);
+  votes.delete(roomId);
+  io.to(roomId).emit('lobby:votes', { votes: [] });
   if (updated) {
+    const current = wordleEngine.getGame(roomId)?.currentRound;
+    if (current) {
+      delete current.players[sessionId];
+      if (updated.players.length < 2) {
+        clearRoomTimer(roomId);
+        reveals.delete(updated);
+        wordleEngine.removeGame(roomId);
+        roomStore.setStatus(roomId, 'finished');
+        io.to(roomId).emit('wordle:game-end', { interrupted: true, finalRankings: [] });
+      } else if (current.status === 'active' && wordleEngine.isRoundComplete(roomId)) {
+        handleRoundEnd(io, roomId, roomStore);
+      }
+    }
+    if (updated.status === 'starting') {
+      clearRoomTimer(roomId);
+      roomStore.setStatus(roomId, 'waiting');
+      io.to(roomId).emit('lobby:reset');
+      maybeStartAutoStart(io, roomId, roomStore);
+    }
     io.to(roomId).emit('lobby:room-updated', { room: updated });
     maybeCancelAutoStart(io, roomId, roomStore);
   }
@@ -414,86 +441,45 @@ function doStartGame(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
 
   clearAutoStartTimer(roomId);
 
-  const players = room.players.map((p) => ({ sessionId: p.sessionId, username: p.username }));
+  votes.delete(roomId);
+  reveals.delete(room);
   roomStore.setStatus(roomId, 'starting');
   io.to(roomId).emit('lobby:game-starting', { countdown: 3 });
-
-  if (room.game === 'wordle') {
-    wordleEngine.createGame(roomId, players);
-    setTimeout(() => {
-      roomStore.setStatus(roomId, 'in_progress');
+  roomTimers.set(roomId, setTimeout(() => {
+    roomTimers.delete(roomId);
+    if (room.status !== 'starting' || room.players.length < 2) return;
+    roomStore.setStatus(roomId, 'in_progress');
+    if (room.game === 'wordle') {
+      wordleEngine.createGame(roomId, room.players);
       startNextRound(io, roomId, roomStore);
-    }, 3000);
-  } else if (room.game === 'scribble') {
-    scribbleEngine.createGame(roomId, players);
-    setTimeout(() => {
-      roomStore.setStatus(roomId, 'in_progress');
+    } else {
+      scribbleEngine.createGame(roomId, room.players);
       startScribbleRound(io, roomId, roomStore);
-    }, 3000);
-  } else if (room.game === 'typerush') {
-    typeRushEngine.createGame(roomId, players);
-    setTimeout(() => {
-      roomStore.setStatus(roomId, 'in_progress');
-      startTypeRushRound(io, roomId, roomStore);
-    }, 3000);
-  } else if (room.game === 'pulsegrid') {
-    pulseGridEngine.createGame(roomId, players);
-    setTimeout(() => {
-      roomStore.setStatus(roomId, 'in_progress');
-      startPulseGridRound(io, roomId, roomStore);
-    }, 3000);
-  } else if (room.game === 'syncshot') {
-    syncShotEngine.createGame(roomId, players.map(p => ({ oddsId: p.sessionId, oddsName: p.username })));
-    setTimeout(() => {
-      roomStore.setStatus(roomId, 'in_progress');
-      startSyncShotRound(io, roomId, roomStore);
-    }, 3000);
-  }
+    }
+  }, 3000));
 }
 
-/** Start auto-start countdown for public rooms when 2+ players */
 function maybeStartAutoStart(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
   const room = roomStore.get(roomId);
-  if (!room) return;
-  if (room.visibility !== 'public') return; // Only public/quick-match rooms
-  if (room.status !== 'waiting') return;
-  if (room.players.length < 2) return;
-  // Already running?
+  if (room?.visibility !== 'public' || room.status !== 'waiting' || room.players.length < 3) return;
   if (autoStartTimers.has(roomId)) return;
-
-  // If delay is 0, start immediately (dev mode)
-  if (AUTO_START_DELAY <= 0) {
-    doStartGame(io, roomId, roomStore);
-    return;
-  }
-
-  let secondsLeft = AUTO_START_DELAY;
-  io.to(roomId).emit('lobby:auto-start', { secondsLeft });
-
-  const countdown = setInterval(() => {
-    secondsLeft--;
-    if (secondsLeft > 0) {
-      io.to(roomId).emit('lobby:auto-start', { secondsLeft });
-    }
-  }, 1000);
-
+  const deadline = Date.now() + GROUP_WAIT * 1000;
+  const tick = () => io.to(roomId).emit('lobby:auto-start', {
+    secondsLeft: Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+  });
+  tick();
+  const countdown = setInterval(tick, 1000);
   const timer = setTimeout(() => {
     clearAutoStartTimer(roomId);
-    doStartGame(io, roomId, roomStore);
-  }, AUTO_START_DELAY * 1000);
-
+    if (room.players.length >= 3) doStartGame(io, roomId, roomStore);
+  }, GROUP_WAIT * 1000);
   autoStartTimers.set(roomId, { timer, countdown });
 }
 
-/** Cancel auto-start if players drop below 2 in public room */
 function maybeCancelAutoStart(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
-  const room = roomStore.get(roomId);
-  if (!room) return;
-  if (!autoStartTimers.has(roomId)) return;
-  if (room.players.length < 2) {
-    clearAutoStartTimer(roomId);
-    io.to(roomId).emit('lobby:auto-start-cancelled');
-  }
+  if ((roomStore.get(roomId)?.players.length ?? 0) >= 3) return;
+  clearAutoStartTimer(roomId);
+  io.to(roomId).emit('lobby:auto-start-cancelled');
 }
 
 export function setupSocketIO(
@@ -547,19 +533,41 @@ export function setupSocketIO(
         return;
       }
 
-      clearScribbleDisconnectTimer(room.id, sessionId);
+      clearDisconnectTimer(room.id, sessionId);
 
-      // Allow reconnection to in-progress scribble games
+      if (room.status !== 'waiting' && room.players.some(p=>p.sessionId===sessionId)) {
+        socket.join(room.id);
+        socket.data.currentRoomId=room.id;
+        socket.emit('lobby:room-joined',{room});
+        socket.emit('lobby:votes',{votes:[...(votes.get(room.id)??[])]});
+        const reveal=reveals.get(room);
+        if(reveal){
+          socket.emit(reveal.event,{...reveal.data,nextRoundIn:Math.max(0,Math.ceil((reveal.until-Date.now())/1000))});
+          return;
+        }
+        const r=wordleEngine.getGame(room.id)?.currentRound;
+        if(r?.players[sessionId]){
+          socket.emit('wordle:round-start',{
+            round:r.round,totalRounds:r.totalRounds,wordLength:r.wordLength,
+            timeLimit:Math.max(0,r.timeLimit-Math.floor((Date.now()-r.startedAt)/1000)),
+            standings:wordleEngine.standings(room.id),self:r.players[sessionId]
+          });
+          for(const p of Object.values(r.players)){
+            if(p.sessionId===sessionId)continue;
+            for(const g of p.guesses)socket.emit('wordle:opponent-guess',{sessionId:p.sessionId,username:p.username,attempt:g.attempt,feedback:g.feedback});
+            if(p.solved)socket.emit('wordle:player-solved',{sessionId:p.sessionId,username:p.username,attempt:p.solvedAttempt});
+          }
+          return;
+        }
+        if (room.status==='starting')return;
+      }
+
       if (room.status !== 'waiting') {
         const scribbleGame = scribbleEngine.getGame(room.id);
         const gameState = scribbleGame ? scribbleEngine.getGameState(room.id, sessionId) : null;
         const wasInGame = scribbleGame?.players?.has(sessionId);
 
         if (wasInGame && gameState) {
-          // Reconnecting player — rejoin socket room and send current state
-          socket.join(room.id);
-          socket.data.currentRoomId = room.id;
-          socket.emit('lobby:room-joined', { room });
           socket.emit('scribble:rejoin-state', gameState);
           if (gameState.isDrawer && gameState.phase === 'choosing') {
             socket.emit('scribble:word-choices', { drawerId: sessionId, words: scribbleGame?.currentRound?.wordChoices });
@@ -600,26 +608,31 @@ export function setupSocketIO(
       socket.data.currentRoomId = room.id;
       socket.emit('lobby:room-joined', { room: roomStore.get(room.id) });
 
-      // For public rooms, start auto-start countdown when 2+ players
+      if (!alreadyInRoom) votes.delete(room.id);
+      io.to(room.id).emit('lobby:votes', { votes: [...(votes.get(room.id) ?? [])] });
       maybeStartAutoStart(io, room.id, roomStore);
     });
 
     socket.on('lobby:leave-room', (data: { roomId: string }) => {
-      clearScribbleDisconnectTimer(data.roomId, sessionId);
+      if (socket.data.currentRoomId!==data.roomId)return;
+      clearDisconnectTimer(data.roomId, sessionId);
       socket.leave(data.roomId);
       socket.data.currentRoomId = undefined;
-      const scribbleGame = scribbleEngine.getGame(data.roomId);
-      if (scribbleGame?.players.has(sessionId)) {
-        finalizeScribbleDeparture(io, data.roomId, sessionId, username, roomStore);
-        return;
-      }
-      roomStore.removePlayer(data.roomId, sessionId);
-      socket.to(data.roomId).emit('lobby:player-left', { sessionId, username });
-      const updated = roomStore.get(data.roomId);
-      if (updated) {
-        socket.to(data.roomId).emit('lobby:room-updated', { room: updated });
-        // Cancel auto-start if players drop below 2
-        maybeCancelAutoStart(io, data.roomId, roomStore);
+      depart(io, data.roomId, sessionId, username, roomStore);
+    });
+
+    socket.on('lobby:vote', ({roomId, ready}: {roomId:string; ready:boolean}) => {
+      const room = roomStore.get(roomId);
+      if (!room || room.players.length < 2 || !room.players.some(p => p.sessionId === sessionId)) return;
+      if (room.status !== 'finished' && !(room.status === 'waiting' && room.visibility === 'public' && room.players.length === 2)) return;
+      const roster = votes.get(roomId) ?? new Set<string>();
+      if (ready) roster.add(sessionId);
+      else roster.delete(sessionId);
+      votes.set(roomId, roster);
+      io.to(roomId).emit('lobby:votes', { votes: [...roster] });
+      if (room.players.every(p => roster.has(p.sessionId))) {
+        roomStore.setStatus(roomId, 'waiting');
+        doStartGame(io, roomId, roomStore);
       }
     });
 
@@ -653,7 +666,7 @@ export function setupSocketIO(
         return;
       }
 
-      // Send feedback to the guessing player
+      io.to(data.roomId).emit('wordle:scores', { standings: wordleEngine.standings(data.roomId) });
       socket.emit('wordle:guess-result', {
         word: data.word.toLowerCase(),
         feedback: result.feedback!,
@@ -764,23 +777,12 @@ export function setupSocketIO(
 
       const result = scribbleEngine.submitGuess(data.roomId, sessionId, data.text);
 
-      if (!result) {
-        // Broadcast as chat message if not in drawing phase or player is drawer
-        const validation = validateChatMessage(data.text);
-        if (!validation.ok) return;
-        io.to(data.roomId).emit('scribble:chat', {
-          sessionId, username,
-          text: sanitizeText(data.text.trim()),
-          timestamp: Date.now(),
-          type: 'chat',
-        });
-        return;
-      }
-
+      if (!result) return;
       if (result.correct) {
         // Tell guesser their score, tell everyone else who guessed correctly
         socket.emit('scribble:correct-guess', { points: result.points, totalScore: scribbleEngine.getGame(data.roomId)?.players.get(sessionId)?.score ?? 0 });
         io.to(data.roomId).emit('scribble:player-guessed', {
+          players: [...game.players.values()], team: game.team,
           sessionId, username, points: result.points, guessedCount: result.guessedCount,
         });
         if (result.allGuessed) handleScribbleRoundEnd(io, data.roomId, roomStore);
@@ -789,7 +791,7 @@ export function setupSocketIO(
         // Show as garbled in chat for others (don't reveal the attempt)
         io.to(data.roomId).emit('scribble:chat', {
           sessionId, username,
-          text: '🤏 ...',
+          text: 'Almost guessed it',
           timestamp: Date.now(),
           type: 'close',
         });
@@ -918,39 +920,25 @@ export function setupSocketIO(
       });
     });
 
-    socket.on('chat:reaction', (data: { roomId: string; emoji: string }) => {
-      const allowed = ['👏', '🔥', '😂', '💀', '❤️', '😮', '🎉', '👀'];
-      if (!allowed.includes(data.emoji)) return;
-      io.to(data.roomId).emit('chat:reaction', { sessionId, username, emoji: data.emoji });
-    });
-
-    // ─── Disconnect ───
-
     socket.on('disconnect', () => {
       sessionStore.touch(sessionId);
       const currentRoomId = socket.data.currentRoomId as string | undefined;
       if (!currentRoomId) return;
 
-      // Handle scribble game cleanup if game is in progress
+      // Brief network drops must not forfeit a match.
       const scribbleGame = scribbleEngine.getGame(currentRoomId);
-      if (scribbleGame?.players.has(sessionId)) {
-        clearScribbleDisconnectTimer(currentRoomId, sessionId);
-        const key = getScribbleDisconnectKey(currentRoomId, sessionId);
+      if (scribbleGame?.players.has(sessionId) || wordleEngine.getGame(currentRoomId)?.currentRound?.players[sessionId]) {
+        clearDisconnectTimer(currentRoomId, sessionId);
+        const key = getDisconnectKey(currentRoomId, sessionId);
         const timer = setTimeout(() => {
-          finalizeScribbleDeparture(io, currentRoomId, sessionId, username, roomStore);
-          scribbleDisconnectTimers.delete(key);
-        }, SCRIBBLE_RECONNECT_GRACE_MS);
-        scribbleDisconnectTimers.set(key, timer);
+          depart(io, currentRoomId, sessionId, username, roomStore);
+          disconnectTimers.delete(key);
+        }, RECONNECT_GRACE_MS);
+        disconnectTimers.set(key, timer);
         return;
       }
 
-      // Remove player from room and notify others
-      roomStore.removePlayer(currentRoomId, sessionId);
-      socket.to(currentRoomId).emit('lobby:player-left', { sessionId, username });
-      const updated = roomStore.get(currentRoomId);
-      if (updated) {
-        socket.to(currentRoomId).emit('lobby:room-updated', { room: updated });
-      }
+      depart(io, currentRoomId, sessionId, username, roomStore);
     });
   });
 }

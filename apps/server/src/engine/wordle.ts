@@ -5,13 +5,14 @@ import type {
   WordlePlayerState,
   WordleSettings,
 } from '@playarena/shared';
-import { getRandomWord, isValidGuess, ANSWER_WORDS } from '../data/words';
+import { WORDLE_SECONDS, type Standing } from '@playarena/shared';
+import { isValidGuess, ANSWER_WORDS } from '../data/words';
 
 const DEFAULT_SETTINGS: WordleSettings = {
   rounds: 3,
-  timeLimit: 240,
+  timeLimit: WORDLE_SECONDS,
   wordLength: 5,
-  hintsEnabled: true,
+  hintsEnabled: false,
 };
 
 const MAX_ATTEMPTS = 6;
@@ -19,15 +20,14 @@ const MAX_ATTEMPTS = 6;
 // ─── Scoring ───
 
 function computeBaseScore(attempt: number): number {
-  const table: Record<number, number> = { 1: 1000, 2: 800, 3: 600, 4: 400, 5: 250, 6: 100 };
-  return table[attempt] ?? 0;
+  return 1000 - 150 * (attempt - 1);
 }
 
 function computeSpeedBonus(timeTakenMs: number, timeLimitSec: number): number {
   if (timeLimitSec === 0) return 0;
   const fraction = 1 - timeTakenMs / (timeLimitSec * 1000);
   if (fraction <= 0) return 0;
-  return Math.round(fraction * 200); // max +200
+  return Math.round(Math.min(fraction, 1) * 100);
 }
 
 // ─── Feedback Engine ───
@@ -140,7 +140,9 @@ export class WordleEngine {
     const roundNum = game.roundHistory.length + 1;
     if (roundNum > game.settings.rounds) return null;
 
-    const word = getRandomWord();
+    const previous = new Set(game.roundHistory.map(r => r.word));
+    const pool = ANSWER_WORDS.filter(w => !previous.has(w.toLowerCase()));
+    const word = pool[Math.floor(Math.random() * pool.length)].toLowerCase();
     const playerStates: Record<string, WordlePlayerState> = {};
     for (const p of players) {
       playerStates[p.sessionId] = {
@@ -194,7 +196,11 @@ export class WordleEngine {
     if (player.solved) return { ok: false, error: 'ALREADY_SOLVED' };
     if (player.guesses.length >= MAX_ATTEMPTS) return { ok: false, error: 'MAX_ATTEMPTS' };
 
+    if (round.timeLimit && Date.now() >= round.startedAt + round.timeLimit * 1000) {
+      return { ok: false, error: 'Time is up' };
+    }
     const normalized = word.toLowerCase().trim();
+    if (player.guesses.some(g => g.word === normalized)) return { ok: false, error: 'Already tried that word' };
     if (!isValidGuess(normalized)) {
       return { ok: false, error: 'INVALID_WORD' };
     }
@@ -206,6 +212,9 @@ export class WordleEngine {
     player.guesses.push({ word: normalized, feedback, attempt, timestamp: Date.now() });
     player.solved = solved;
 
+    // Unsolved guesses earn progress once per distinct green position.
+    const greens = feedback.filter((_, i) => player.guesses.some(g => g.feedback[i] === 'correct')).length;
+    player.score = Math.min(4, greens) * 20;
     if (solved) {
       player.solvedAttempt = attempt;
       player.solvedTime = Date.now() - round.startedAt;
@@ -246,23 +255,41 @@ export class WordleEngine {
     return { ok: true, suggestions, reasoning, penalty };
   }
 
+  standings(roomId: string): Standing[] {
+    const game = this.games.get(roomId);
+    const round = game?.currentRound;
+    if (!game || !round) return [];
+    return Object.values(round.players).map(p => {
+      let streak = 0;
+      let totalScore = p.score;
+      for (const past of game.roundHistory) {
+        if (past.round === round.round) continue;
+        const score = past.rankings.find(r => r.sessionId === p.sessionId)?.score ?? 0;
+        totalScore += score;
+        streak = score >= 250 ? streak + 1 : 0;
+      }
+      const bonus = computeSpeedBonus(p.solvedTime ?? 0, round.timeLimit);
+      return {
+        sessionId: p.sessionId, username: p.username, roundScore: p.score, totalScore,
+        streak: p.solved ? streak + 1 : 0,
+        detail: p.solved ? p.solvedAttempt + '/6 · ' + computeBaseScore(p.solvedAttempt!) + ' solve + ' + bonus + ' speed'
+          : p.score / 20 + ' of 5 spots found',
+      };
+    }).sort((a,b) => b.totalScore - a.totalScore);
+  }
+
   endRound(roomId: string): {
     word: string;
     rankings: Array<{ sessionId: string; username: string; score: number }>;
   } | null {
     const game = this.games.get(roomId);
-    if (!game?.currentRound) return null;
+    if (game?.currentRound?.status !== 'active') return null;
 
     const round = game.currentRound;
     round.status = 'finished';
 
     const rankings = Object.values(round.players)
-      .sort((a, b) => {
-        if (a.solved && !b.solved) return -1;
-        if (!a.solved && b.solved) return 1;
-        if (a.solved && b.solved) return (a.solvedAttempt ?? 99) - (b.solvedAttempt ?? 99);
-        return 0;
-      })
+      .sort((a, b) => b.score - a.score)
       .map((p) => ({ sessionId: p.sessionId, username: p.username, score: p.score }));
 
     game.roundHistory.push({ round: round.round, word: round.word, rankings });

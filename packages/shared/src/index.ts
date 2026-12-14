@@ -10,3 +10,4 @@ export * from './types/glitcharena';
 export * from './types/orbitbrawl';
 export * from './types/events';
 export * from './utils/validation';
+export * from './types/match';

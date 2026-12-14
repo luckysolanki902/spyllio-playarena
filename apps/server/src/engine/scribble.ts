@@ -1,3 +1,4 @@
+import { SKETCH_SECONDS, type TeamScore, type Standing } from '@playarena/shared';
 import type { DrawPoint, DrawStroke } from '@playarena/shared';
 import { getWordChoices } from '../data/scribble-words';
 
@@ -23,11 +24,16 @@ interface RoundState {
   strokes: DrawStroke[];     // full history for late-joiner replay
   currentStroke: DrawPoint[];
   redoStack: DrawStroke[];    // undone strokes for redo
+  audience: number;
   guessedOrder: string[];    // sessionIds in order of correct guess
 }
 
 interface ScribbleGame {
+  team?: TeamScore;
   seen: Set<string>;
+  streaks: Map<string, number>;
+  schedule: string[];
+  timeLimit: number;
   roomId: string;
   phase: 'choosing' | 'drawing' | 'finished';
   round: number;
@@ -72,7 +78,12 @@ export class ScribbleEngine {
     players: Array<{ sessionId: string; username: string }>,
     opts: { rounds?: number; timeLimit?: number } = {},
   ): void {
-    const drawerOrder = [...players].sort(() => Math.random() - 0.5).map((p) => p.sessionId);
+    const drawerOrder = players.map(p => p.sessionId);
+    for (let i = drawerOrder.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [drawerOrder[i], drawerOrder[j]] = [drawerOrder[j], drawerOrder[i]];
+    }
+    const turns = opts.rounds ?? players.length * (players.length <= 3 ? 2 : 1);
     const playerMap = new Map<string, ScribblePlayer>();
     for (const p of players) {
       playerMap.set(p.sessionId, {
@@ -88,7 +99,11 @@ export class ScribbleEngine {
       roomId,
       phase: 'choosing',
       round: 0,
-      totalRounds: opts.rounds ?? Math.min(players.length * 2, 6),
+      totalRounds: turns,
+      schedule: Array.from({ length: turns }, (_, i) => drawerOrder[i % drawerOrder.length]),
+      timeLimit: opts.timeLimit ?? SKETCH_SECONDS,
+      streaks: new Map(),
+      team: players.length === 2 ? { total: 0, gained: 0, solved: 0, streak: 0 } : undefined,
       seen: new Set(),
       drawerOrder,
       drawerIndex: -1,
@@ -116,14 +131,15 @@ export class ScribbleEngine {
     const game = this.games.get(roomId);
     if (!game) return null;
 
+    if (game.team) game.team.gained = 0;
     game.round++;
     if (game.round > game.totalRounds) {
       game.phase = 'finished';
       return null;
     }
 
-    game.drawerIndex = (game.drawerIndex + 1) % game.drawerOrder.length;
-    const drawerId = game.drawerOrder[game.drawerIndex];
+    const drawerId = game.schedule[game.round - 1];
+    game.drawerIndex = game.drawerOrder.indexOf(drawerId);
     const drawer = game.players.get(drawerId);
     if (!drawer) return null;
 
@@ -135,7 +151,7 @@ export class ScribbleEngine {
     }
 
     const wordChoices = getWordChoices(3, game.seen);
-    const timeLimit = 80;
+    const timeLimit = game.timeLimit;
 
     game.phase = 'choosing';
     game.currentRound = {
@@ -151,6 +167,7 @@ export class ScribbleEngine {
       strokes: [],
       currentStroke: [],
       redoStack: [],
+      audience: game.players.size - 1,
       guessedOrder: [],
     };
 
@@ -311,6 +328,7 @@ export class ScribbleEngine {
     if (!player) return null;
     if (player.isDrawing || player.hasGuessed) return null;
 
+    if (Date.now() >= game.currentRound.startedAt + game.currentRound.timeLimit * 1000) return null;
     const word = game.currentRound.word.toLowerCase();
     const g = guess.trim().toLowerCase();
 
@@ -319,23 +337,20 @@ export class ScribbleEngine {
 
     if (!correct) return { correct: false, close, points: 0, guessedCount: game.currentRound.guessedOrder.length, allGuessed: false };
 
-    // Award points — 300 base, decreasing by 2 per second elapsed, min 50
-    const elapsed = Math.floor((Date.now() - game.currentRound.startedAt) / 1000);
-    const points = Math.max(50, 300 - elapsed * 2);
-    player.score += points;
-    player.roundScore = points;
+    const elapsed = Math.max(0, Date.now() - game.currentRound.startedAt);
+    const points = 100 + Math.round(100 * (1 - elapsed / (game.currentRound.timeLimit * 1000)));
+    if (game.team) {
+      game.team.total += points;
+      game.team.gained = points;
+      game.team.solved++;
+    } else {
+      player.score += points;
+      player.roundScore = points;
+    }
     player.hasGuessed = true;
     game.currentRound.guessedOrder.push(guesserSessionId);
 
-    // Drawer earns 15 per correct guesser
-    const drawer = game.players.get(game.currentRound.drawerId);
-    if (drawer) {
-      drawer.score += 15;
-      drawer.roundScore = (drawer.roundScore ?? 0) + 15;
-    }
-
-    const guessersCount = [...game.players.values()].filter((p) => !p.isDrawing).length;
-    const allGuessed = game.currentRound.guessedOrder.length >= guessersCount;
+    const allGuessed = this.isRoundOver(roomId);
 
     return { correct: true, close: false, points, guessedCount: game.currentRound.guessedOrder.length, allGuessed };
   }
@@ -345,6 +360,9 @@ export class ScribbleEngine {
     word: string;
     rankings: Array<{ sessionId: string; username: string; score: number; roundScore: number }>;
     isGameOver: boolean;
+    standings: Standing[];
+    team?: TeamScore;
+    nextDrawer?: string;
   } | null {
     const game = this.games.get(roomId);
     if (!game?.currentRound) return null;
@@ -356,17 +374,36 @@ export class ScribbleEngine {
     if (game.chooseTimer) { clearTimeout(game.chooseTimer); game.chooseTimer = null; }
 
     const word = game.currentRound.word;
+    const solved = game.currentRound.guessedOrder.length;
+    const audience = game.currentRound.audience;
+    const drawer = game.players.get(game.currentRound.drawerId);
+    if (game.team) {
+      game.team.streak = solved ? game.team.streak + 1 : 0;
+    } else if (drawer && solved > audience / 2) {
+      // One sketch award at the reveal, never a share of a player's guess.
+      drawer.roundScore = 100;
+      drawer.score += 100;
+    }
     const rankings = [...game.players.values()]
       .sort((a, b) => b.score - a.score)
       .map((p) => ({ sessionId: p.sessionId, username: p.username, score: p.score, roundScore: p.roundScore }));
 
+    const standings = rankings.map(row => {
+      const streak = row.roundScore ? (game.streaks.get(row.sessionId) ?? 0) + 1 : 0;
+      game.streaks.set(row.sessionId, streak);
+      const detail = row.sessionId === game.currentRound?.drawerId
+        ? 'Drew · ' + solved + '/' + audience + ' guessed'
+        : row.roundScore ? '100 solve + ' + (row.roundScore - 100) + ' speed' : 'Unsolved';
+      return { ...row, totalScore: row.score, streak, detail };
+    });
+    const nextDrawer = game.players.get(game.schedule[game.round])?.username;
     const isGameOver = game.round >= game.totalRounds;
     if (isGameOver) game.phase = 'finished';
 
     // Null out currentRound to prevent double round-end processing
     game.currentRound = null;
 
-    return { word, rankings, isGameOver };
+    return { word, rankings, isGameOver, standings, nextDrawer, team: game.team && { ...game.team } };
   }
 
   getFinalRankings(roomId: string): Array<{ sessionId: string; username: string; totalScore: number }> {
@@ -408,16 +445,17 @@ export class ScribbleEngine {
     game.players.delete(sessionId);
     game.drawerOrder = game.drawerOrder.filter((id) => id !== sessionId);
 
-    // Adjust drawerIndex if removing someone before or at current index
-    if (game.drawerIndex >= game.drawerOrder.length) {
-      game.drawerIndex = Math.max(0, game.drawerOrder.length - 1);
-    }
+    // Keep played turns and remove only future turns for the departing player.
+    game.schedule = game.schedule.filter((id, i) => i < game.round || id !== sessionId);
+    game.totalRounds = game.schedule.length;
+    game.drawerIndex = game.drawerOrder.indexOf(game.currentRound?.drawerId ?? '');
 
     return { wasDrawer, playersLeft: game.players.size };
   }
 
   /** Get current game state for reconnecting player */
   getGameState(roomId: string, sessionId: string): {
+    team?: TeamScore;
     phase: string;
     round: number;
     totalRounds: number;
@@ -441,6 +479,7 @@ export class ScribbleEngine {
       : 0;
 
     return {
+      team: game.team,
       phase: game.phase,
       round: game.round,
       totalRounds: game.totalRounds,

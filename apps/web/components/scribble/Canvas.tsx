@@ -1,8 +1,11 @@
 "use client";
+import Icon from "@/components/Icon";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DrawPoint, DrawStroke } from "@playarena/shared";
 
+const tools = {pen:"Pen",line:"Line",rect:"Rectangle",circle:"Circle",triangle:"Triangle",fill:"Fill",eraser:"Eraser"}
+const hues = ["Ink","White","Red","Orange","Gold","Green","Blue","Purple","Magenta","Turquoise","Lime","Pink"]
 const COLORS = [
   "#1a1a2e", "#ffffff", "#ef4444", "#f97316", "#eab308",
   "#22c55e", "#3b82f6", "#8b5cf6", "#ec4899", "#06b6d4",
@@ -46,6 +49,12 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
   const [width, setWidth] = useState(10);
   const [tool, setTool] = useState<Tool>('pen');
 
+  const [confirmClear,confirm]=useState(false)
+  useEffect(()=>{
+    if(!confirmClear)return
+    const timeout=setTimeout(()=>confirm(false),2500)
+    return ()=>clearTimeout(timeout)
+  },[confirmClear])
   const isDrawing = useRef(false);
   const pendingPoints = useRef<DrawPoint[]>([]);
   const flushTimer = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -530,7 +539,7 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
   };
 
   return (
-    <div className="flex flex-col gap-2 w-full h-full">
+    <div className="sketchStage flex flex-col gap-2 w-full h-full">
       {/* Canvas — same board ratio on every device */}
       <div ref={stageRef} className="flex-1 min-h-0 flex items-center justify-center">
         <div ref={containerRef}
@@ -562,83 +571,26 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
       {/* Toolbar (drawer only) — scrollable on mobile */}
       {isDrawer && (
         <div className="shrink-0">
-          <div className="tools">
-          {/* Tool selector */}
-          <div className="flex gap-1">
-            {([
-              { id: 'pen' as Tool, icon: '✏️', title: 'Pen' },
-              { id: 'line' as Tool, icon: '╱', title: 'Line' },
-              { id: 'rect' as Tool, icon: '▭', title: 'Rectangle' },
-              { id: 'circle' as Tool, icon: '◯', title: 'Circle' },
-              { id: 'triangle' as Tool, icon: '△', title: 'Triangle' },
-              { id: 'fill' as Tool, icon: '🪣', title: 'Fill Bucket' },
-            ]).map((t) => (
-              <button key={t.id} onClick={() => setTool(t.id)}
-                className="w-7 h-7 rounded-lg flex items-center justify-center cursor-pointer transition-all"
-                style={{
-                  background: tool === t.id ? "var(--accent-primary)" : "var(--bg-tertiary)",
-                  color: tool === t.id ? "var(--bg-primary)" : "var(--text-muted)",
-                  fontSize: t.id === 'pen' ? 13 : 15,
-                }}
-                aria-pressed={tool===t.id} aria-label={t.title} title={t.title}>{t.icon}</button>
-            ))}
+          <div className="tools" role="group" aria-label="Drawing controls">
+          <div className="instruments">
+            {(Object.keys(tools) as Tool[]).map(id=><button key={id} title={tools[id]} aria-label={tools[id]} aria-pressed={tool===id} onClick={()=>setTool(id)}><Icon name={id}/></button>)}
           </div>
-
-          {/* Divider */}
-          <div className="w-px h-5 rounded" style={{ background: "var(--border-default)" }} />
-
-          {/* Color palette */}
-          <div className="palette flex flex-wrap gap-1.5">
-            {COLORS.map((c) => (
-              <button key={c} aria-label={"Color " + c} aria-pressed={color === c} onClick={() => { setColor(c); if (tool === 'eraser') setTool('pen'); }}
-                className="w-6 h-6 rounded-full transition-transform hover:scale-110 cursor-pointer"
-                style={{
-                  background: c,
-                  border: tool !== 'eraser' && color === c ? "2px solid var(--accent-primary)" : "2px solid rgba(0,0,0,0.15)",
-                  transform: tool !== 'eraser' && color === c ? "scale(1.2)" : undefined,
-                  boxShadow: c === "#ffffff" ? "inset 0 0 0 1px rgba(0,0,0,0.1)" : undefined,
-                }} />
-            ))}
+          <div className="adjust">
+            {WIDTHS.map(({value},i)=>{
+             const label=["Fine","Medium","Thick"][i]+" stroke"
+             return <button key={value} aria-label={label} title={label} aria-pressed={width===value&&tool!=="eraser"&&tool!=="fill"} onClick={()=>{setWidth(value);if(tool==="eraser"||tool==="fill")setTool("pen")}}>
+               <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r={[2.25,4.5,7][i]} fill="currentColor"/></svg>
+             </button>
+            })}
+            <i/>
+            <button aria-label="Undo" title="Undo" onClick={onUndo}><Icon name="undo"/></button>
+            <button aria-label="Redo" title="Redo" onClick={onRedo}><Icon name="redo"/></button>
+            <button className="clearInk" title="Clear canvas" aria-label={confirmClear?"Confirm clear":"Clear canvas"} onClick={()=>{if(confirmClear)handleClear();confirm(!confirmClear)}}>{confirmClear?"Clear?":<Icon name="trash"/>}</button>
           </div>
-
-          {/* Divider */}
-          <div className="w-px h-5 rounded" style={{ background: "var(--border-default)" }} />
-
-          {/* Brush sizes */}
-          <div className="flex gap-1">
-            {WIDTHS.map((w) => (
-              <button key={w.label} onClick={() => { setWidth(w.value); if (tool === 'eraser') setTool('pen'); }}
-                className="w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-bold cursor-pointer transition-all"
-                style={{
-                  background: tool !== 'eraser' && width === w.value ? "var(--accent-primary)" : "var(--bg-tertiary)",
-                  color: tool !== 'eraser' && width === w.value ? "var(--bg-primary)" : "var(--text-muted)",
-                }}>{w.label}</button>
-            ))}
-          </div>
-
-          {/* Eraser */}
-          <button onClick={() => setTool(tool === 'eraser' ? 'pen' : 'eraser')}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-sm cursor-pointer transition-all"
-            style={{
-              background: tool === 'eraser' ? "var(--accent-warm)" : "var(--bg-tertiary)",
-              color: tool === 'eraser' ? "var(--bg-primary)" : "var(--text-muted)",
-            }}
-            title="Eraser">⌫</button>
-
-          {/* Clear */}
-          <div className="flex gap-1">
-            <button onClick={onUndo}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-sm cursor-pointer transition-all"
-              style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}
-              title="Undo (Ctrl/⌘+Z)">↩</button>
-            <button onClick={onRedo}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-sm cursor-pointer transition-all"
-              style={{ background: "var(--bg-tertiary)", color: "var(--text-muted)" }}
-              title="Redo (Ctrl/⌘+Y)">↪</button>
-            <button onClick={handleClear}
-              className="h-7 px-2.5 rounded-lg text-[11px] font-bold cursor-pointer transition-all flex items-center gap-1"
-              style={{ background: "rgba(239,100,97,0.1)", color: "var(--accent-error)" }}
-              title="Clear canvas">🗑 Clear</button>
+          <div className="palette">
+            {COLORS.map((c,i)=><button key={c} title={hues[i]} aria-label={hues[i]} aria-pressed={tool!=="eraser"&&c===color} onClick={()=>{setColor(c);if(tool==="eraser")setTool("pen")}}>
+              <span style={{backgroundColor:c}}/>
+            </button>)}
           </div>
           </div>
         </div>
