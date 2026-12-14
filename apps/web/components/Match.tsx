@@ -138,14 +138,6 @@ export function MatchLobby({
             {duel && !votes.includes(id) && (
               <small>Or stay here for a group</small>
             )}
-            <details>
-              <summary>Scoring</summary>
-              <p>
-                {game === "wordle"
-                  ? "1,000 for a first try, then 150 less per extra guess. Speed adds up to 100. Unsolved words earn 20 per green position, up to 80."
-                  : "Guess for 100 points plus up to 100 for speed. In 1v1 only the guesser scores. With 3+ players the artist earns 100 when more than half guess correctly."}
-              </p>
-            </details>
           </>
         )}
       </section>

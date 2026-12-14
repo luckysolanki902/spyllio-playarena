@@ -375,9 +375,6 @@ button.settingsKey,.arcade nav button.settingsKey{width:40px;height:40px;padding
 .seat:nth-child(even) .bob,.place:nth-child(even) .bob{animation-delay:-1.3s}
 .seat strong,.place strong{font-size:clamp(14px,3.5vw,18px);line-height:1.15;max-width:100%;font-weight:900;margin:5px 0}
 .versus{position:absolute;top:33%;transform:rotate(-10deg);font-size:23px;font-weight:1000;font-style:italic;color:#8a5c05}
-.arena details{font-size:13px;color:#52625b}
-.arena summary{font-weight:800;cursor:pointer}
-.arena details p{padding-top:6px;font-size:14px}
 .waiting,.groupClock{padding:12px 14px;background:#edf0f8;color:#374367;border-radius:14px;font-weight:900;gap:7px;min-height:52px;font-size:15px}
 .waiting button{margin-left:auto;padding:4px 6px;text-decoration:underline;font-size:13px}
 .searchPulse{height:35px;gap:7px}
