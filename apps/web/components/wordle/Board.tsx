@@ -44,7 +44,7 @@ function Tile({ letter, feedback, delay = 0, active }: TileProps) {
         background: bgColor,
         border: `2.5px solid ${borderColor}`,
         boxShadow: shadow,
-        color: feedback ? "#fff" : "var(--text-primary)",
+        color: feedback === "present" ? "#302811" : feedback ? "#fff" : "var(--text-primary)",
         letterSpacing: "0.04em",
       }}
     >

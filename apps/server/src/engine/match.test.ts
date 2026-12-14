@@ -37,28 +37,32 @@ test("Every player draws the same number of times for all supported rosters", ()
     engine.removeGame("a");
   }
 });
-test("A pair scores once per sketch as a team with no individual points", () => {
+test("Duel points belong to the guesser alone and roles alternate", () => {
   const { engine, game, round, word, guessers } = sketch(2);
   assert.equal(engine.submitGuess("a", round.drawerId, word), null);
   game.currentRound!.startedAt = Date.now() - 40000;
   assert.equal(engine.submitGuess("a", guessers[0], word)?.points, 150);
   assert.equal(engine.submitGuess("a", guessers[0], word), null);
   const result = engine.endRound("a")!;
-  assert.deepEqual(result.team, {
-    total: 150,
-    gained: 150,
-    solved: 1,
-    streak: 1,
-  });
-  assert.ok(result.standings.every((r) => r.totalScore === 0));
+  assert.deepEqual(
+    result.standings.map((p) => [p.sessionId, p.totalScore]),
+    [
+      [guessers[0], 150],
+      [round.drawerId, 0],
+    ],
+  );
   assert.equal(engine.endRound("a"), null);
-  engine.startRound("a");
-  assert.deepEqual(engine.endRound("a")?.team, {
-    total: 150,
-    gained: 0,
-    solved: 1,
-    streak: 0,
-  });
+  const next = engine.startRound("a")!;
+  assert.equal(next.drawerId, guessers[0]);
+  engine.chooseWord(
+    "a",
+    next.drawerId,
+    next.wordChoices[0],
+    () => {},
+    () => {},
+  );
+  engine.submitGuess("a", round.drawerId, next.wordChoices[0]);
+  assert.equal(engine.endRound("a")!.standings[0].sessionId, round.drawerId);
 });
 test("Only a strict majority earns the artist one award, at reveal", () => {
   for (const count of [1, 2]) {
@@ -80,7 +84,8 @@ test("Expired sketches and Wordle guesses earn nothing", () => {
   const e = new WordleEngine();
   e.createGame("a", players.slice(0, 2));
   const r = e.startRound("a", players.slice(0, 2))!;
-  r.startedAt -= 121000;
+  assert.equal(r.timeLimit, 300);
+  r.startedAt -= 301000;
   assert.equal(e.submitGuess("a", "0", r.word).ok, false);
   assert.deepEqual(
     rankByTotal(e.standings("a")).map((p) => [p.rank, p.tied]),
@@ -98,7 +103,7 @@ test("Wordle accuracy beats speed, partial points replaced on solve, totals coun
   assert.equal(e.submitGuess("a", "0", "plant").score, 80);
   assert.equal(e.submitGuess("a", "0", "PLANT").ok, false);
   assert.equal(e.submitGuess("a", "0", "plane").score, 950);
-  round.startedAt -= 110000;
+  round.startedAt -= 290000;
   for (const id of ["1", "2"])
     assert.ok(e.submitGuess("a", id, "plane").score! > 950);
   e.endRound("a");

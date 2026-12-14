@@ -87,6 +87,7 @@ export default function SoloWordlePage() {
     // Play correct sound after flip animation
     setTimeout(() => {
       if (feedback.every((f) => f === "correct")) sfx.win();
+      else if (newGuesses.length===MAX_ATTEMPTS) sfx.loss();
       else if (feedback.some((f) => f === "correct")) sfx.correct();
     }, 400);
 
@@ -262,7 +263,7 @@ export default function SoloWordlePage() {
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="flex flex-col items-center gap-4 py-4"
+              className={"flex flex-col items-center gap-4 py-4 outcome "+(status==="won"?"win":"loss")}
             >
               <p className="text-xl font-extrabold"
                 style={{ color: status === "won" ? "var(--accent-primary)" : "var(--accent-error)" }}>

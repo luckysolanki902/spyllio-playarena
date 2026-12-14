@@ -2,7 +2,7 @@
 import Icon from "@/components/Icon";
 import Settings from "@/components/Settings";
 import {MatchLobby,MatchResults} from "@/components/Match";
-import type {Recap,TeamScore} from "@playarena/shared";
+import type {Recap} from "@playarena/shared";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -57,7 +57,6 @@ export default function ScribbleRoom() {
   const [votes,setVotes]=useState<string[]>([])
   const [recap,setRecap]=useState<Recap|null>(null)
   const [error,setError]=useState("")
-  const [team,setTeam]=useState<TeamScore>()
   // Chat & guessing
   const [messages, setMessages] = useState<Array<{ username: string; text: string; type: "chat" | "close" | "correct" | "system"; timestamp: number }>>([]);
   const [guessInput, setGuessInput] = useState("");
@@ -135,8 +134,8 @@ export default function ScribbleRoom() {
       timerRef.current=setInterval(()=>{if(--c>0){setCountdown(c);sfx.tick()}else if(timerRef.current)clearInterval(timerRef.current)},1000)
     })
 
-    socket.on("scribble:round-start", ({ round: r, totalRounds: tr, drawerId, drawerUsername: dName, team, players }) => {
-      setPhase("choosing");setTeam(team);setGamePlayers(players);setMessages([]);setMyPoints(0);setGuessInput("");setTimeLeft(12);clock(12);
+    socket.on("scribble:round-start", ({ round: r, totalRounds: tr, drawerId, drawerUsername: dName, players }) => {
+      setPhase("choosing");setGamePlayers(players);setMessages([]);setMyPoints(0);setGuessInput("");setTimeLeft(12);clock(12);
       setRound(r); setTotalRounds(tr);
       setIsDrawer(drawerId === session.sessionId);
       setDrawerUsername(dName);
@@ -180,8 +179,8 @@ export default function ScribbleRoom() {
       setHintPattern(pattern); sfx.pop();
     });
 
-    socket.on("scribble:player-guessed", ({players,team,username:uname,points:pts})=>{
-      setTeam(team);setGamePlayers(players)
+    socket.on("scribble:player-guessed", ({players,username:uname,points:pts})=>{
+      setGamePlayers(players)
       setMessages((prev) => [...prev, { username: uname, text: `guessed the word! +${pts}`, type: "correct" as const, timestamp: Date.now() }]);
       sfx.correct();
 
@@ -216,7 +215,7 @@ export default function ScribbleRoom() {
     })
     // Reconnection — restore game state after tab switch / disconnect
     socket.on("scribble:rejoin-state", (state: {
-      team?:TeamScore;phase: string; round: number; totalRounds: number;
+      phase: string; round: number; totalRounds: number;
       drawerId: string; drawerUsername: string; isDrawer: boolean;
       word: string; hintPattern: string; wordLength: number;
       timeLimit: number; elapsed: number; strokes: DrawStroke[];
@@ -225,7 +224,7 @@ export default function ScribbleRoom() {
       setRound(state.round); setTotalRounds(state.totalRounds);
       setIsDrawer(state.isDrawer); setDrawerUsername(state.drawerUsername);
       setHintPattern(state.hintPattern); setWordLength(state.wordLength);
-      setGamePlayers(state.players);setTeam(state.team);
+      setGamePlayers(state.players);
       if (state.isDrawer && state.word) setMyWord(state.word);
 
       if (state.phase === "drawing") {
@@ -399,7 +398,6 @@ export default function ScribbleRoom() {
           <>
             {/* Left/Main: Canvas area (full on mobile, flex-1 on desktop) */}
             <div className="flex-1 flex flex-col p-2 sm:p-3 overflow-hidden" style={{ minWidth: 0 }}>
-              {team&&<div className="livePoints text-center">Team · {team.total} / 600 pts</div>}
               <div className="flex items-center justify-between mb-1.5 px-1 shrink-0">
                 <div className="text-center flex-1 min-w-0">
                   {isDrawer ? (
@@ -439,7 +437,7 @@ export default function ScribbleRoom() {
                     {p.username}
                     {p.isDrawing && <span><Icon name="pen" size={13}/></span>}
                     {p.hasGuessed && !p.isDrawing && <span><Icon name="check" size={14}/></span>}
-                    <span className="ml-0.5" style={{ color: "var(--accent-warm)" }}>{team?"":p.score}</span>
+                    <span className="ml-0.5" style={{ color: "var(--accent-warm)" }}>{p.score}</span>
                   </div>
                 ))}
               </div>
@@ -488,7 +486,7 @@ export default function ScribbleRoom() {
                           {p.isDrawing && <span className="text-[9px]"><Icon name="pen" size={13}/></span>}
                           {p.hasGuessed && <span className="text-[9px]"><Icon name="check" size={14}/></span>}
                         </div>
-                        <span className="text-[10px] tabular-nums" style={{ color: "var(--accent-warm)" }}>{team?"":p.score+" pts"}</span>
+                        <span className="text-[10px] tabular-nums" style={{ color: "var(--accent-warm)" }}>{p.score+" pts"}</span>
                       </div>
                     </div>
                   ))}
@@ -563,7 +561,7 @@ export default function ScribbleRoom() {
                             {p.hasGuessed && !p.isDrawing && <span className="absolute -bottom-0.5 -right-0.5 text-[9px]"><Icon name="check" size={14}/></span>}
                           </div>
                           <span className="text-[9px] font-bold truncate max-w-[3rem]" style={{ color: "var(--text-secondary)" }}>{p.username}</span>
-                          <span className="text-[10px] font-black tabular-nums" style={{ color: "var(--accent-warm)" }}>{team?"":p.score}</span>
+                          <span className="text-[10px] font-black tabular-nums" style={{ color: "var(--accent-warm)" }}>{p.score}</span>
                         </div>
                       ))}
                     </div>

@@ -1,4 +1,4 @@
-import { SKETCH_SECONDS, type TeamScore, type Standing } from '@playarena/shared';
+import { SKETCH_SECONDS, type Standing } from '@playarena/shared';
 import type { DrawPoint, DrawStroke } from '@playarena/shared';
 import { getWordChoices } from '../data/scribble-words';
 
@@ -29,7 +29,6 @@ interface RoundState {
 }
 
 interface ScribbleGame {
-  team?: TeamScore;
   seen: Set<string>;
   streaks: Map<string, number>;
   schedule: string[];
@@ -103,7 +102,6 @@ export class ScribbleEngine {
       schedule: Array.from({ length: turns }, (_, i) => drawerOrder[i % drawerOrder.length]),
       timeLimit: opts.timeLimit ?? SKETCH_SECONDS,
       streaks: new Map(),
-      team: players.length === 2 ? { total: 0, gained: 0, solved: 0, streak: 0 } : undefined,
       seen: new Set(),
       drawerOrder,
       drawerIndex: -1,
@@ -131,7 +129,6 @@ export class ScribbleEngine {
     const game = this.games.get(roomId);
     if (!game) return null;
 
-    if (game.team) game.team.gained = 0;
     game.round++;
     if (game.round > game.totalRounds) {
       game.phase = 'finished';
@@ -339,14 +336,8 @@ export class ScribbleEngine {
 
     const elapsed = Math.max(0, Date.now() - game.currentRound.startedAt);
     const points = 100 + Math.round(100 * (1 - elapsed / (game.currentRound.timeLimit * 1000)));
-    if (game.team) {
-      game.team.total += points;
-      game.team.gained = points;
-      game.team.solved++;
-    } else {
-      player.score += points;
-      player.roundScore = points;
-    }
+    player.score += points;
+    player.roundScore = points;
     player.hasGuessed = true;
     game.currentRound.guessedOrder.push(guesserSessionId);
 
@@ -361,7 +352,6 @@ export class ScribbleEngine {
     rankings: Array<{ sessionId: string; username: string; score: number; roundScore: number }>;
     isGameOver: boolean;
     standings: Standing[];
-    team?: TeamScore;
     nextDrawer?: string;
   } | null {
     const game = this.games.get(roomId);
@@ -377,9 +367,8 @@ export class ScribbleEngine {
     const solved = game.currentRound.guessedOrder.length;
     const audience = game.currentRound.audience;
     const drawer = game.players.get(game.currentRound.drawerId);
-    if (game.team) {
-      game.team.streak = solved ? game.team.streak + 1 : 0;
-    } else if (drawer && solved > audience / 2) {
+    // Duels alternate guessing turns. Only groups can earn the artist bonus.
+    if (audience > 1 && drawer && solved > audience / 2) {
       // One sketch award at the reveal, never a share of a player's guess.
       drawer.roundScore = 100;
       drawer.score += 100;
@@ -403,7 +392,7 @@ export class ScribbleEngine {
     // Null out currentRound to prevent double round-end processing
     game.currentRound = null;
 
-    return { word, rankings, isGameOver, standings, nextDrawer, team: game.team && { ...game.team } };
+    return { word, rankings, isGameOver, standings, nextDrawer };
   }
 
   getFinalRankings(roomId: string): Array<{ sessionId: string; username: string; totalScore: number }> {
@@ -455,7 +444,6 @@ export class ScribbleEngine {
 
   /** Get current game state for reconnecting player */
   getGameState(roomId: string, sessionId: string): {
-    team?: TeamScore;
     phase: string;
     round: number;
     totalRounds: number;
@@ -479,7 +467,6 @@ export class ScribbleEngine {
       : 0;
 
     return {
-      team: game.team,
       phase: game.phase,
       round: game.round,
       totalRounds: game.totalRounds,

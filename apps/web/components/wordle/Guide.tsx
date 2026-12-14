@@ -21,7 +21,7 @@ export default function Guide() {
         <h2 id="guideTitle">How to play</h2>
         <p>
           Guess the hidden word in six tries. Type a five-letter word and press
-          Enter.
+          Enter. Multiplayer rounds last five minutes.
         </p>
         <div className="sample">
           {[..."PLANT"].map((l, i) => (

@@ -1,6 +1,6 @@
 export const GROUP_WAIT = 30;
 export const ROUND_BREAK = 8;
-export const WORDLE_SECONDS = 120;
+export const WORDLE_SECONDS = 300;
 export const SKETCH_SECONDS = 80;
 
 export type Standing = {
@@ -12,15 +12,7 @@ export type Standing = {
   streak: number;
 };
 
-export type TeamScore = {
-  total: number;
-  gained: number;
-  solved: number;
-  streak: number;
-};
-
 export type Recap = {
-  team?: TeamScore;
   interrupted?: boolean;
   word: string;
   standings: Standing[];

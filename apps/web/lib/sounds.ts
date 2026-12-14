@@ -7,7 +7,9 @@ const names = [
   "go",
   "correct",
   "fail",
-  "win",
+  "victory",
+  "defeat",
+  "tie",
   "theme",
 ] as const;
 type Cue = (typeof names)[number];
@@ -78,7 +80,11 @@ function cue(name: Cue, gain = 1, rate = 1) {
   if (name === "tile") lastTap = performance.now();
   if (name === "draw" && performance.now() - lastDraw < 220) return;
   if (name === "draw") lastDraw = performance.now();
-  if (name === "win" || name === "correct" || name === "go") {
+  if (
+    ["victory", "defeat", "tie"].includes(name) ||
+    name === "correct" ||
+    name === "go"
+  ) {
     music.gain.setTargetAtTime(prefs.music * 0.002, ctx.currentTime, 0.03);
     clearTimeout(duckTimer);
     duckTimer = window.setTimeout(levels, sample.duration * 900);
@@ -96,7 +102,9 @@ export const sfx = {
   click: () => cue("tile", 0.46, 0.91),
   pop: () => cue("tile", 0.56, 0.98 + Math.random() * 0.12),
   correct: () => cue("correct", 0.72),
-  win: () => cue("win"),
+  win: () => cue("victory", 0.88),
+  loss: () => cue("defeat", 0.78),
+  tie: () => cue("tie", 0.78),
   fail: () => cue("fail", 0.65),
   flip: () => cue("flip", 0.46),
   join: () => cue("join", 0.65),

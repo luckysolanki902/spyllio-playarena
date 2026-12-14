@@ -129,7 +129,6 @@ function startScribbleRound(io: SocketIOServer, roomId: string, roomStore: RoomS
   // Send round-start to all — non-drawers see word length only
   io.to(roomId).emit('scribble:round-start', {
     players: [...(scribbleEngine.getGame(roomId)?.players.values() ?? [])],
-    team: scribbleEngine.getGame(roomId)?.team,
     round: roundMeta.round,
     totalRounds: roundMeta.totalRounds,
     drawerId: roundMeta.drawerId,
@@ -782,7 +781,7 @@ export function setupSocketIO(
         // Tell guesser their score, tell everyone else who guessed correctly
         socket.emit('scribble:correct-guess', { points: result.points, totalScore: scribbleEngine.getGame(data.roomId)?.players.get(sessionId)?.score ?? 0 });
         io.to(data.roomId).emit('scribble:player-guessed', {
-          players: [...game.players.values()], team: game.team,
+          players: [...game.players.values()],
           sessionId, username, points: result.points, guessedCount: result.guessedCount,
         });
         if (result.allGuessed) handleScribbleRoundEnd(io, data.roomId, roomStore);

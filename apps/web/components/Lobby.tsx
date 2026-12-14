@@ -82,7 +82,7 @@ export default function Lobby({ game }: { game: Game }) {
             </div>
             <p>{game === "wordle" ? info.description : info.rules}</p>
             {game === "wordle" && <Guide />}
-            <p className="matchNote">{game === "wordle" ? "Three rounds. Fewer guesses beat faster solves." : "Play as a team of two or compete with three or more."}</p>
+            <p className="matchNote">{game === "wordle" ? "3 rounds · 5 minutes each · 6 guesses" : "1v1 or free-for-all · 80 seconds per sketch"}</p>
           </div>
         </div>
         <div className="modes">
@@ -100,7 +100,7 @@ export default function Lobby({ game }: { game: Game }) {
             {busy === "public" ? "Finding a match…" : "Quick match"}{" "}
             <span>→</span>
           </button>
-          <p className="matchNote">Two players can opt in together. At three, a 30s countdown starts.</p>
+          <p className="matchNote">Duel or join a group</p>
           <button disabled={!!busy} onClick={() => play("private")}>
             {busy === "private" ? "Creating…" : "Create private room"}{" "}
             <span>+</span>

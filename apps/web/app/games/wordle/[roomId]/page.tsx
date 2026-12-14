@@ -38,7 +38,7 @@ export default function MultiplayerWordlePage() {
   const [countdown, setCountdown] = useState(3);
   const [round, setRound] = useState(1);
   const [totalRounds, setTotalRounds] = useState(3);
-  const [timeLeft, setTimeLeft] = useState(120);
+  const [timeLeft, setTimeLeft] = useState(300);
   const [wordLength, setWordLength] = useState(WORD_LENGTH_DEFAULT);
 
   const [guesses, setGuesses] = useState<Guess[]>([]);
@@ -279,7 +279,7 @@ export default function MultiplayerWordlePage() {
           {phase === "playing" && (
             <span className="text-[11px] font-bold tabular-nums"
               style={{ color: timeLeft <= 30 ? "var(--accent-error)" : "var(--text-muted)" }}>
-              Round {round}/{totalRounds} · {formatTime(timeLeft)}
+              Round {round}/{totalRounds} · <b className="matchClock">{formatTime(timeLeft)}</b>
             </span>
           )}
         </div>
