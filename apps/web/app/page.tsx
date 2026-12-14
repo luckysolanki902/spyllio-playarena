@@ -59,8 +59,11 @@ export default function Home() {
                 <GamePreview game={id} />
                 <span className="cardCaption">
                   <span>
-                    <strong>{game.name}</strong>
-                    <small>{opening === id ? "Opening…" : game.players}</small>
+                    <span className="captionTitle">
+                      <strong>{game.name}</strong>
+                      <span>{game.players}</span>
+                    </span>
+                    <small>{opening === id ? "Opening…" : game.description}</small>
                   </span>
                   <svg
                     width="24"

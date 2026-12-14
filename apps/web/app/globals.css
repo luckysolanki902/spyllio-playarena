@@ -194,7 +194,7 @@ body {
 }
 .stars-bg{background-image:radial-gradient(#859dce1f 1px,transparent 1.4px);background-size:21px 21px}
 :focus-visible{outline:3px solid #fff;outline-offset:3px}
-.arcade{display:flex;flex-direction:column;min-height:100svh;width:min(900px,91%);margin:auto}
+.arcade{display:flex;flex-direction:column;min-height:100svh;width:min(1024px,91%);margin:auto}
 .arcade nav,.line,.action,.modes>a,.modes>button{display:flex;align-items:center;justify-content:space-between}
 .arcade nav{padding:22px 0;font-weight:800}
 .brand{font:32px Liquids,sans-serif;color:var(--accent-primary);text-shadow:0 4px #050b1e;transform:rotate(-3deg)}
@@ -267,37 +267,21 @@ button:disabled{opacity:.6}
 .invite button{border-radius:12px;padding:10px 16px;background:var(--bg-tertiary);cursor:pointer}
 
 .preview {
-  display: grid;
-  place-items: center;
+  display: block;
   width: 100%;
-  aspect-ratio: 2.1;
-  color: #f4eddc;
-  container-type: inline-size;
+  height: auto;
+  aspect-ratio: 1254/624;
 }
-.preview.roomArt {width:min(310px,76vw,36dvh)}
-.preview svg, .miniGrid {width:48%}
-.miniGrid {display:grid;grid-template-columns:repeat(5,1fr);gap:1.1cqw}
-.miniGrid span {
-  display:grid;
-  place-items:center;
-  aspect-ratio:1;
-  border-radius:1.2cqw;
-  background:#43506b;
-  color:white;
-  font-size:4.8cqw;
-  font-weight:900;
-}
-.miniGrid .hit {background:#66d3aa;color:#102b28}
-.miniGrid .near {background:#f4c36b;color:#38260e}
-.cardCaption {display:flex;align-items:center;justify-content:space-between;padding:0 7% 6%}
-.cardCaption strong {display:block;font-size:28px;line-height:1.15;font-weight:850;letter-spacing:-.04em}
-.cardCaption small {display:block;font-size:15px;color:var(--text-muted);font-weight:600;margin-top:3px}
-.cardCaption svg {color:var(--tone)}
-.lobby .details {padding-top:0}
-@media(max-width:760px){
-  .picker .preview {height:clamp(120px,19svh,174px);aspect-ratio:auto}
-  .picker .preview svg,.picker .miniGrid {width:min(48%,26svh)}
-  .picker .miniGrid span {font-size:min(4.8cqw,2.6svh)}
-  .cardCaption strong{font-size:24px}
-  .cardCaption small{font-size:14px}
+.preview.roomArt {width:min(310px,76vw,36dvh);border-radius:14px}
+.cardCaption {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:20px 24px 22px}
+.captionTitle {display:flex;align-items:center;gap:14px}
+.captionTitle strong {font-size:29px;line-height:1.15;font-weight:850;letter-spacing:-.04em}
+.captionTitle span {font-size:14px;color:var(--tone);font-weight:750}
+.cardCaption small {display:block;font-size:16px;color:var(--text-secondary);font-weight:600;margin-top:6px}
+.cardCaption svg {color:var(--tone);flex-shrink:0}
+@media(max-width:900px){
+  .cardCaption {padding:14px 16px 16px}
+  .captionTitle strong{font-size:24px}
+  .cardCaption small{font-size:14px;margin-top:3px}
+  .captionTitle span{font-size:13px}
 }

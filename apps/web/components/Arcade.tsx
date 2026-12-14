@@ -9,14 +9,14 @@ export const games = {
   wordle: {
     name: "Wordle",
     players: "1–6 players",
-    description: "Crack the five-letter word in six tries.",
+    description: "Guess the five-letter word in six tries.",
     rules:
       "Green means right spot. Yellow means right letter, wrong spot. Gray means absent.",
   },
   scribble: {
     name: "Scribble",
     players: "2–8 players",
-    description: "Draw a clue. Guess your friends’ sketches.",
+    description: "Draw a word for friends to guess.",
     rules:
       "Pick a word and draw without letters. When it’s your turn to guess, type in chat. Faster guesses earn more points.",
   },
