@@ -59,6 +59,22 @@ export class RoomStore {
     return rooms;
   }
 
+  // Pick and reserve in the same socket event. A stale queue ID is only a hint.
+  quickMatch(game: 'scribble' | 'wordle', player: RoomPlayer, previous?: string): Room {
+    const rooms = this.listPublic(game);
+    const existing = rooms.find(r=>r.players.some(p=>p.sessionId===player.sessionId));
+    if (existing) return existing;
+    const available=rooms.filter(r=>r.status==='waiting' && r.players.length < r.maxPlayers);
+    const room=available.find(r=>r.id===previous && r.players.length>0)
+      ?? available.sort((a,b)=>b.players.length-a.players.length)[0]
+      ?? this.create({
+        game, visibility:'public', name:'Quick match', maxPlayers:game==='wordle'?6:8,
+        hostSessionId:player.sessionId, hostUsername:player.username,
+      });
+    this.addPlayer(room.id, player);
+    return room;
+  }
+
   addPlayer(roomId: string, player: RoomPlayer): boolean {
     const room = this.rooms.get(roomId);
     if (!room) return false;

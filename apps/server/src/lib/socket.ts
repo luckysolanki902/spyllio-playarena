@@ -19,7 +19,7 @@ const syncShotEngine = new SyncShotEngine();
 // Timer references per room (game timers)
 const roomTimers = new Map<string, ReturnType<typeof setTimeout>>();
 // Auto-start timers for public/quick-match rooms
-const autoStartTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; countdown: ReturnType<typeof setInterval> }>();
+const autoStartTimers = new Map<string, { deadline:number; timer: ReturnType<typeof setTimeout>; countdown: ReturnType<typeof setInterval> }>();
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 // Keep the last reveal only until the next round or the room is collected.
@@ -461,7 +461,11 @@ function doStartGame(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
 function maybeStartAutoStart(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
   const room = roomStore.get(roomId);
   if (room?.visibility !== 'public' || room.status !== 'waiting' || room.players.length < 3) return;
-  if (autoStartTimers.has(roomId)) return;
+  const running = autoStartTimers.get(roomId);
+  if (running) {
+    io.to(roomId).emit('lobby:auto-start',{secondsLeft:Math.max(0,Math.ceil((running.deadline-Date.now())/1000))});
+    return;
+  }
   const deadline = Date.now() + GROUP_WAIT * 1000;
   const tick = () => io.to(roomId).emit('lobby:auto-start', {
     secondsLeft: Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
@@ -472,7 +476,7 @@ function maybeStartAutoStart(io: SocketIOServer, roomId: string, roomStore: Room
     clearAutoStartTimer(roomId);
     if (room.players.length >= 3) doStartGame(io, roomId, roomStore);
   }, GROUP_WAIT * 1000);
-  autoStartTimers.set(roomId, { timer, countdown });
+  autoStartTimers.set(roomId, { timer, countdown, deadline });
 }
 
 function maybeCancelAutoStart(io: SocketIOServer, roomId: string, roomStore: RoomStore) {
@@ -519,9 +523,15 @@ export function setupSocketIO(
 
     // ─── Lobby Events ───
 
-    socket.on('lobby:join-room', (data: { roomId?: string; code?: string }) => {
+    socket.on('lobby:join-room', (data: { roomId?: string; code?: string; quick?: string }) => {
+      if (socket.data.currentRoomId && socket.data.currentRoomId !== data.roomId) return;
+      let reserved=false;
       let room;
-      if (data.roomId) {
+      if (data.quick === 'wordle' || data.quick === 'scribble') {
+        const player={sessionId,username,isHost:false,joinedAt:Date.now()};
+        room=roomStore.quickMatch(data.quick,player,data.roomId);
+        reserved=room.players.includes(player);
+      } else if (data.roomId) {
         room = roomStore.get(data.roomId);
       } else if (data.code) {
         room = roomStore.getByCode(data.code);
@@ -578,7 +588,7 @@ export function setupSocketIO(
         return;
       }
 
-      // Player might already be in the room (e.g., host who created it via REST)
+      // Quick Match has already reserved the seat. Invites still need one.
       const alreadyInRoom = room.players.some((p) => p.sessionId === sessionId);
 
       if (!alreadyInRoom) {
@@ -599,6 +609,8 @@ export function setupSocketIO(
           return;
         }
 
+      }
+      if (!alreadyInRoom || reserved) {
         socket.to(room.id).emit('lobby:player-joined', { player: { sessionId, username, isHost: false, joinedAt: Date.now() } });
         socket.to(room.id).emit('lobby:room-updated', { room: roomStore.get(room.id) });
       }
@@ -607,17 +619,22 @@ export function setupSocketIO(
       socket.data.currentRoomId = room.id;
       socket.emit('lobby:room-joined', { room: roomStore.get(room.id) });
 
-      if (!alreadyInRoom) votes.delete(room.id);
+      if (!alreadyInRoom || reserved) votes.delete(room.id);
       io.to(room.id).emit('lobby:votes', { votes: [...(votes.get(room.id) ?? [])] });
       maybeStartAutoStart(io, room.id, roomStore);
     });
+
+    // A reload can connect the replacement tab before the old socket closes.
+    const stillPresent = (id:string) => [...(io.sockets.adapter.rooms.get(id) ?? [])].some(
+      sid => sid !== socket.id && io.sockets.sockets.get(sid)?.data.sessionId === sessionId
+    );
 
     socket.on('lobby:leave-room', (data: { roomId: string }) => {
       if (socket.data.currentRoomId!==data.roomId)return;
       clearDisconnectTimer(data.roomId, sessionId);
       socket.leave(data.roomId);
       socket.data.currentRoomId = undefined;
-      depart(io, data.roomId, sessionId, username, roomStore);
+      if (!stillPresent(data.roomId)) depart(io, data.roomId, sessionId, username, roomStore);
     });
 
     socket.on('lobby:vote', ({roomId, ready}: {roomId:string; ready:boolean}) => {
@@ -922,7 +939,7 @@ export function setupSocketIO(
     socket.on('disconnect', () => {
       sessionStore.touch(sessionId);
       const currentRoomId = socket.data.currentRoomId as string | undefined;
-      if (!currentRoomId) return;
+      if (!currentRoomId || stillPresent(currentRoomId)) return;
 
       // Brief network drops must not forfeit a match.
       const scribbleGame = scribbleEngine.getGame(currentRoomId);

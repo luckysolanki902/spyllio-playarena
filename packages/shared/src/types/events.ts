@@ -4,7 +4,7 @@ export interface LobbyClientEvents {
   'lobby:vote': {roomId: string; ready:boolean};
   'lobby:quick-match': { game: string };
   'lobby:cancel-match': Record<string, never>;
-  'lobby:join-room': { roomId?: string; code?: string };
+  'lobby:join-room': { roomId?: string; code?: string; quick?: "wordle" | "scribble" };
   'lobby:leave-room': { roomId: string };
   'lobby:start-game': { roomId: string };
   'lobby:kick-player': { roomId: string; targetSessionId: string };

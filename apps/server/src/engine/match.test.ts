@@ -120,3 +120,27 @@ test("Wordle accuracy beats speed, partial points replaced on solve, totals coun
   assert.equal(e.standings("a")[0].streak, 2);
   assert.equal(e.standings("a")[0].totalScore, 2050);
 });
+
+import { RoomStore } from "../lib/roomStore";
+test("Quick Match fills only available public seats, even with a stale ID", () => {
+  const store = new RoomStore();
+  const seat = (i: number) => ({
+    ...players[i],
+    joinedAt: Date.now(),
+    isHost: false,
+  });
+  const first = store.quickMatch("wordle", seat(0), "deleted");
+  for (let i = 1; i < 6; i++)
+    assert.equal(store.quickMatch("wordle", seat(i)).id, first.id);
+  const overflow = store.quickMatch("wordle", seat(6), first.id);
+  assert.notEqual(overflow.id, first.id);
+  assert.equal(first.players.length, 6);
+  assert.equal(store.quickMatch("wordle", seat(0)).id, first.id);
+  store.setStatus(overflow.id, "starting");
+  const fresh = store.quickMatch("wordle", seat(7), overflow.id);
+  assert.notEqual(fresh.id, overflow.id);
+  const scribble = store.quickMatch("scribble", seat(7), fresh.id);
+  assert.equal(scribble.game, "scribble");
+  store.delete(first.id);
+  assert.equal(store.quickMatch("wordle", seat(0), first.id).id, fresh.id);
+});
