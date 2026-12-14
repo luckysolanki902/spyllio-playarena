@@ -9,6 +9,14 @@ const nunito = localFont({
   variable: '--font-body',
 });
 
+const shareImage = {
+  url: '/ghostplay-games.png',
+  width: 1200,
+  height: 630,
+  type: 'image/png',
+  alt: 'Ghostplay — Wordle letter tiles and a Scribble sailboat sketch beneath two smiling ghosts.',
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL('https://play.luckysolanki.com'),
   title: 'Ghostplay — Fun Multiplayer Games with Friends',
@@ -25,13 +33,13 @@ export const metadata: Metadata = {
     type: 'website',
     siteName: 'Ghostplay',
     locale: 'en_US',
-    images: [{ url: '/ghostplay.png', width: 1200, height: 630, alt: 'Ghostplay' }],
+    images: [shareImage],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Ghostplay — Fun Multiplayer Games',
     description: 'Play Wordle and Scribble with friends instantly!',
-    images: ['/ghostplay.png'],
+    images: [shareImage],
   },
   robots: {
     index: true,
