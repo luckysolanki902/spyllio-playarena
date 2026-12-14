@@ -20,7 +20,7 @@ export default function Keyboard({ letterStates, onKey, disabled }: KeyboardProp
     const state = letterStates.get(key);
     if (state === "correct") return { background: "var(--wordle-correct)", color: "#fff", boxShadow: "0 2px 8px rgba(83,141,78,0.3)" };
     if (state === "present") return { background: "var(--wordle-present)", color: "#fff", boxShadow: "0 2px 8px rgba(181,159,59,0.2)" };
-    if (state === "absent") return { background: "var(--wordle-absent)", color: "var(--text-muted)", boxShadow: "none" };
+    if (state === "absent") return { background: "var(--wordle-absent)", color: "#fff", boxShadow: "none" };
     return { background: "var(--bg-tertiary)", color: "var(--text-primary)", boxShadow: "none" };
   };
 
@@ -47,7 +47,7 @@ export default function Keyboard({ letterStates, onKey, disabled }: KeyboardProp
                   ...(style as Record<string, string>),
                   minWidth: isSpecial ? "46px" : undefined,
                   opacity: disabled ? 0.3 : 1,
-                  transition: "background-color 0.3s ease, opacity 0.2s ease",
+                  transition: "opacity 0.2s ease",
                 }}
               >
                 {key === "enter" ? "ENTER" : key === "\u232B" ? "\u232B" : key}

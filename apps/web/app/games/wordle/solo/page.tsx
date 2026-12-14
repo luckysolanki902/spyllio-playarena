@@ -164,12 +164,7 @@ export default function SoloWordlePage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center relative stars-bg">
-      {/* Blobs */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="blob w-64 h-64 top-[-5%] left-[-5%] opacity-20" style={{ background: "var(--glow-primary)" }} />
-        <div className="blob w-48 h-48 bottom-[5%] right-[-3%] opacity-15" style={{ background: "var(--glow-warm)" }} />
-      </div>
+    <div className="min-h-screen flex flex-col items-center relative gameSheet">
 
       {/* Header */}
       <header className="relative z-10 w-full flex items-center justify-between px-4 sm:px-6 py-3 border-b" style={{ borderColor: "var(--border-subtle)" }}>

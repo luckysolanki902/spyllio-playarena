@@ -30,7 +30,7 @@ export default function Home() {
       </nav>
       <section className="picker">
         <h1>
-          Pick a game<span>.</span>
+          Pick a <em>game</em><span>.</span>
         </h1>
         <p>Play solo or bring your friends.</p>
         <div className="covers">

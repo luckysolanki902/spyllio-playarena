@@ -22,7 +22,7 @@ function ordinal(n: number) {
 
 function avatarColor(name: string) {
   const hue = name.split("").reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-  return `hsl(${hue},65%,55%)`;
+  return `hsl(${hue},62%,29%)`;
 }
 
 export default function ScribbleRoom() {
@@ -324,11 +324,7 @@ export default function ScribbleRoom() {
   }));
 
   return (
-    <div className="h-dvh flex flex-col relative stars-bg" style={{ maxHeight: "100dvh", overflow: "hidden" }}>
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="blob w-64 h-64 top-[-5%] right-[-5%] opacity-10" style={{ background: "rgba(255,209,102,0.5)" }} />
-        <div className="blob w-48 h-48 bottom-[5%] left-[-3%] opacity-10" style={{ background: "rgba(78,205,196,0.5)" }} />
-      </div>
+    <div className="h-dvh flex flex-col relative gameSheet" style={{ maxHeight: "100dvh", overflow: "hidden" }}>
 
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between px-4 py-3 shrink-0 border-b" style={{ borderColor: "var(--border-subtle)" }}>
@@ -465,7 +461,7 @@ export default function ScribbleRoom() {
                       onClick={() => chooseWord(word)} onMouseEnter={() => sfx.hover()}
                       className="game-card min-h-[88px] rounded-2xl px-4 py-4 text-center text-sm font-extrabold capitalize leading-snug whitespace-normal break-words cursor-pointer sm:min-h-[112px] sm:px-6 sm:text-base"
                       style={{
-                        background: i === 0 ? "rgba(78,205,196,0.1)" : i === 1 ? "rgba(255,209,102,0.1)" : "rgba(167,139,250,0.1)",
+                        background: i === 0 ? "#e6f7ee" : i === 1 ? "#fff0d8" : "#f3ecfe",
                         border: `1.5px solid ${i === 0 ? "var(--accent-primary)" : i === 1 ? "var(--accent-warm)" : "var(--accent-soft)"}`,
                         color: i === 0 ? "var(--accent-primary)" : i === 1 ? "var(--accent-warm)" : "var(--accent-soft)",
                       }}>
@@ -507,7 +503,7 @@ export default function ScribbleRoom() {
                   ) : (
                     <div className="flex flex-wrap items-center justify-center gap-x-1 gap-y-1 px-2">
                       {hintPattern.split(" ").map((ch, i) => (
-                        <motion.span key={i} initial={ch !== "_" ? { scale: 1.4, color: "#4ecdc4" } : {}} animate={{ scale: 1 }}
+                        <motion.span key={i} initial={ch !== "_" ? { scale: 1.4 } : {}} animate={{ scale: 1 }}
                           className="text-base font-black tracking-widest sm:text-lg"
                           style={{ color: ch !== "_" && ch !== "/" ? "var(--accent-primary)" : "var(--text-muted)", minWidth: ch === "/" ? 12 : 16, textAlign: "center" }}>
                           {ch === "/" ? " " : ch}
@@ -793,7 +789,7 @@ export default function ScribbleRoom() {
                 <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
                   className="text-center">
                   <div className="text-4xl mb-2">🥉</div>
-                  <h2 className="text-2xl font-black" style={{ color: "#cd7f32" }}>3rd Place!</h2>
+                  <h2 className="text-2xl font-black" style={{ color: "#954e13" }}>3rd Place!</h2>
                   <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>Nice effort!</p>
                 </motion.div>
               );

@@ -15,7 +15,7 @@ const WIDTHS = [
   { label: "L", value: 20 },
 ];
 
-const CANVAS_BG = "#f8f5f0";
+const CANVAS_BG = "#ffffff";
 const BOARD_ASPECT_RATIO = 4 / 3;
 type Tool = 'pen' | 'eraser' | 'line' | 'rect' | 'circle' | 'triangle' | 'fill';
 
@@ -539,9 +539,9 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
             width: boardSize.width || "100%",
             height: boardSize.height || undefined,
             aspectRatio: `${BOARD_ASPECT_RATIO}`,
-            background: "#f8f5f0",
+            background: "#ffffff",
             border: isDrawer && active ? "2px solid var(--accent-warm)" : "2px solid var(--border-subtle)",
-            boxShadow: isDrawer && active ? "0 0 0 4px rgba(255,209,102,0.1)" : "none",
+            boxShadow: "var(--paper-shadow)",
             cursor: isDrawer && active ? (tool === 'eraser' ? "cell" : "crosshair") : "default",
           }}>
           <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none"
@@ -552,7 +552,7 @@ export default function ScribbleCanvas({ isDrawer, remotePoints, strokes, onDraw
             onTouchCancel={handleTouchEnd} onTouchEnd={handleTouchEnd} />
           {!active && (
             <div className="absolute inset-0 flex items-center justify-center"
-              style={{ background: "rgba(248,245,240,0.7)", backdropFilter: "blur(2px)" }}>
+              style={{ background: "rgba(255,255,255,0.7)", backdropFilter: "blur(2px)" }}>
               <p className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>Waiting for drawer...</p>
             </div>
           )}

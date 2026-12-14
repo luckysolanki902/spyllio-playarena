@@ -253,11 +253,7 @@ export default function MultiplayerWordlePage() {
   if (!session) return null;
 
   return (
-    <div className="min-h-screen flex flex-col relative stars-bg">
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="blob w-64 h-64 top-[-5%] left-[-5%] opacity-15" style={{ background: "var(--glow-primary)" }} />
-        <div className="blob w-48 h-48 bottom-[5%] right-[-3%] opacity-10" style={{ background: "var(--glow-warm)" }} />
-      </div>
+    <div className="min-h-screen flex flex-col relative gameSheet">
 
       {/* Header */}
       <header className="relative z-10 w-full flex items-center justify-between px-4 sm:px-6 py-3 border-b" style={{ borderColor: "var(--border-subtle)" }}>
@@ -509,7 +505,7 @@ export default function MultiplayerWordlePage() {
                   <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", delay: 0.3 }}
                     className="text-center">
                     <div className="text-4xl mb-2">🥉</div>
-                    <h2 className="text-2xl font-black" style={{ color: "#cd7f32" }}>3rd Place!</h2>
+                    <h2 className="text-2xl font-black" style={{ color: "#954e13" }}>3rd Place!</h2>
                     <p className="text-sm font-bold mt-1" style={{ color: "var(--text-muted)" }}>Nice effort!</p>
                   </motion.div>
                 );
