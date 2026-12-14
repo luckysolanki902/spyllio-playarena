@@ -1,4 +1,5 @@
 "use client";
+import { SKETCH_SECONDS } from "@playarena/shared";
 import Settings from "@/components/Settings";
 import GamePreview from "@/components/GamePreview";
 import { useState } from "react";
@@ -82,7 +83,7 @@ export default function Lobby({ game }: { game: Game }) {
             </div>
             <p>{game === "wordle" ? info.description : info.rules}</p>
             {game === "wordle" && <Guide />}
-            <p className="matchNote">{game === "wordle" ? "3 rounds · 5 minutes each · 6 guesses" : "1v1 or free-for-all · 80 seconds per sketch"}</p>
+            <p className="matchNote">{game === "wordle" ? "3 rounds · 5 minutes each · 6 guesses" : `1v1 or free-for-all · ${SKETCH_SECONDS} seconds per sketch`}</p>
           </div>
         </div>
         <div className="modes">

@@ -2,7 +2,7 @@
 import Icon from "@/components/Icon";
 import Settings from "@/components/Settings";
 import {MatchLobby,MatchResults} from "@/components/Match";
-import type {Recap} from "@playarena/shared";
+import {SKETCH_SECONDS, type Recap} from "@playarena/shared";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -48,8 +48,8 @@ export default function ScribbleRoom() {
   const [myWord, setMyWord] = useState("");         // drawer knows the word
   const [hintPattern, setHintPattern] = useState(""); // guessers see _ _ _ _ _
   const [wordLength, setWordLength] = useState(0);
-  const [timeLimit, setTimeLimit] = useState(80);
-  const [timeLeft, setTimeLeft] = useState(80);
+  const [timeLimit, setTimeLimit] = useState<number>(SKETCH_SECONDS);
+  const [timeLeft, setTimeLeft] = useState<number>(SKETCH_SECONDS);
   const [canvasActive, setCanvasActive] = useState(false);
   const [strokes, setStrokes] = useState<DrawStroke[]>([]);
   const [remotePoints, setRemotePoints] = useState<DrawPoint[]>([]);

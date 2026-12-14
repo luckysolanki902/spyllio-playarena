@@ -1,7 +1,7 @@
 "use client";
 import Icon from "@/components/Icon";
 import { useEffect, useState } from "react";
-import { rankByTotal, type Recap } from "@playarena/shared";
+import { rankByTotal, SKETCH_SECONDS, type Recap } from "@playarena/shared";
 import Link from "next/link";
 import { sfx } from "@/lib/sounds";
 
@@ -83,7 +83,7 @@ export function MatchLobby({
               ) : (
                 <>
                   <b>{count <= 2 ? 4 : count === 3 ? 6 : count} sketches</b>
-                  <b>80s each</b>
+                  <b>{SKETCH_SECONDS}s each</b>
                 </>
               )}
             </div>

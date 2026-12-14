@@ -40,7 +40,8 @@ test("Every player draws the same number of times for all supported rosters", ()
 test("Duel points belong to the guesser alone and roles alternate", () => {
   const { engine, game, round, word, guessers } = sketch(2);
   assert.equal(engine.submitGuess("a", round.drawerId, word), null);
-  game.currentRound!.startedAt = Date.now() - 40000;
+  assert.equal(round.timeLimit, 150);
+  game.currentRound!.startedAt = Date.now() - 75000;
   assert.equal(engine.submitGuess("a", guessers[0], word)?.points, 150);
   assert.equal(engine.submitGuess("a", guessers[0], word), null);
   const result = engine.endRound("a")!;
@@ -78,7 +79,7 @@ test("Only a strict majority earns the artist one award, at reveal", () => {
 });
 test("Expired sketches and Wordle guesses earn nothing", () => {
   const { engine, game, word, guessers } = sketch(4);
-  game.currentRound!.startedAt -= 81000;
+  game.currentRound!.startedAt -= 150000;
   assert.equal(engine.submitGuess("a", guessers[0], word), null);
   engine.removeGame("a");
   const e = new WordleEngine();

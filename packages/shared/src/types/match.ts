@@ -1,7 +1,7 @@
 export const GROUP_WAIT = 30;
 export const ROUND_BREAK = 8;
 export const WORDLE_SECONDS = 300;
-export const SKETCH_SECONDS = 80;
+export const SKETCH_SECONDS = 150;
 
 export type Standing = {
   sessionId: string;
