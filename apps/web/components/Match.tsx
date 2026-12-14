@@ -24,6 +24,7 @@ export function MatchLobby({
   privateRoom,
   host,
   error,
+  connection,
 }: Props & {
   start: () => void;
   code: string | null;
@@ -31,46 +32,69 @@ export function MatchLobby({
   privateRoom: boolean;
   host: boolean;
   error: string;
+  connection: string;
 }) {
   const [copied, copy] = useState("");
   const count = players.length;
   const duel = count === 2 && !privateRoom;
   const title =
     error ||
+    connection ||
     (!count
-      ? "Connecting…"
+      ? privateRoom
+        ? "Joining game…"
+        : "Finding opponents…"
       : count === 1
         ? privateRoom
           ? "Invite friends"
-          : "Finding players"
+          : "Finding opponents"
         : count === 2
           ? "Head to head"
           : count + " players");
   return (
     <div className="slipArea">
       <section className="slip arena">
-        <div className="line">
-          <small>
-            {privateRoom ? "Private · " + (code || "") : "Quick match"}
-          </small>
-          <button
-            className="copyBtn"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(location.href);
-                copy("Copied");
-                setTimeout(() => copy(""), 2000);
-              } catch {
-                copy("Copy URL from browser");
-              }
-            }}
-          >
-            {copied || "Copy link"}
-          </button>
-        </div>
-        <h2>{title}</h2>
+        {privateRoom && code && !connection && !error ? (
+          <div className="line">
+            <small>Private · {code}</small>
+            <button
+              className="copyBtn"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(location.href);
+                  copy("Copied");
+                  setTimeout(() => copy(""), 2000);
+                } catch {
+                  copy("Copy URL from browser");
+                }
+              }}
+            >
+              {copied || "Copy link"}
+            </button>
+          </div>
+        ) : (
+          <small>{privateRoom ? "Private invite" : "Quick match"}</small>
+        )}
+        <h2 role="status">{title}</h2>
         {error ? (
-          <Link href={"/games/" + game}>Find another room</Link>
+          privateRoom ? (
+            <Link href={"/games/" + game}>Game menu</Link>
+          ) : (
+            <button
+              className="inkBtn"
+              onClick={() =>
+                window.location.replace("/games/" + game + "/quick")
+              }
+            >
+              Find opponents
+            </button>
+          )
+        ) : connection || !count ? (
+          <div className="searchPulse" aria-label="Connecting">
+            <i />
+            <i />
+            <i />
+          </div>
         ) : (
           <>
             <div className="specs">
@@ -110,7 +134,7 @@ export function MatchLobby({
               {count === 1 && (
                 <div className="seat">
                   <div className="seeking">?</div>
-                  <strong>Waiting…</strong>
+                  <strong>{privateRoom ? "Friend" : "Opponent"}</strong>
                 </div>
               )}
             </div>
@@ -167,7 +191,7 @@ function Ready({
           {count === 2
             ? "Ready · Waiting for rival"
             : "Ready · " + votes.length + "/" + count}
-          <button onClick={vote}>Cancel</button>
+          <button onClick={vote}>Undo</button>
         </div>
       ) : (
         <button className="inkBtn" onClick={vote}>
@@ -328,7 +352,7 @@ export function MatchResults(
         <section className="slip results">
           <h2>Match stopped</h2>
           <p>A player left. No winner declared.</p>
-          <Link href={"/games/" + game}>New room</Link>
+          <Link href={"/games/" + game}>Game menu</Link>
         </section>
       ) : !final ? (
         <section key="reveal" className="slip results reveal">
@@ -448,7 +472,7 @@ export function MatchResults(
               count={players.length}
             />
           )}
-          <Link href={"/games/" + game}>New room →</Link>
+          <Link href={"/games/" + game}>Game menu →</Link>
         </section>
       )}
     </div>

@@ -1,6 +1,7 @@
 "use client";
 import Icon from "@/components/Icon";
 import Settings from "@/components/Settings";
+import {bindMatch} from "@/lib/matchConnection";
 import {MatchLobby,MatchResults} from "@/components/Match";
 import {SKETCH_SECONDS, type Recap} from "@playarena/shared";
 
@@ -27,13 +28,15 @@ function avatarColor(name: string) {
 export default function ScribbleRoom() {
   const params = useParams<{ roomId: string }>();
   const router = useRouter();
-  const roomId = params.roomId;
+  const route = params.roomId;
+  const [roomId,setRoomId] = useState(route);
+  const [connection,setConnection] = useState("");
   const session = useSessionStore((s) => s.session);
 
   const [phase, setPhase] = useState<Phase>("lobby");
   const [players, setPlayers] = useState<Player[]>([]);
 
-  const [visibility, setVisibility] = useState<"public" | "private">("private");
+  const [visibility, setVisibility] = useState<"public" | "private">(route==="quick"?"public":"private");
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [autoStartSeconds, setAutoStartSeconds] = useState<number | null>(null);
   const [gamePlayers, setGamePlayers] = useState<ScribblePlayer[]>([]);
@@ -83,9 +86,22 @@ export default function ScribbleRoom() {
     const socket = connectSocket();
     socketRef.current = socket;
 
-    const join=()=>socket.emit("lobby:join-room",{roomId})
-    if(socket.connected)join()
-    socket.on("connect",join)
+    const leave = bindMatch(socket, {
+      game:"scribble",route,status:setConnection,
+      joined(room){
+        setRoomId(room.id);
+        setError("");setPlayers(room.players);
+        setVisibility(room.visibility);setRoomCode(room.code);
+        if(room.status==="waiting"){
+          setPhase("lobby");setVotes([]);setAutoStartSeconds(null);
+        }
+        sfx.join();
+      },
+      failed(message){
+        if(timerRef.current)clearInterval(timerRef.current);
+        setError(message);setPhase("lobby");setPlayers([]);setRoomCode(null);
+      }
+    });
     socket.on("lobby:votes",data=>setVotes(data.votes))
     socket.on("lobby:reset",()=>{setPhase("lobby");setAutoStartSeconds(null);if(timerRef.current)clearInterval(timerRef.current)})
     function clock(seconds:number){
@@ -100,13 +116,6 @@ export default function ScribbleRoom() {
       },200)
     }
 
-    socket.on("lobby:room-joined", ({ room }) => {
-      setError("");setPlayers(room.players);
-
-      setVisibility(room.visibility);
-      if (room.code) setRoomCode(room.code);
-      sfx.join();
-    });
     socket.on("lobby:player-joined", ({ player }) => {
       setPlayers((prev) => { const next = [...prev.filter((p) => p.sessionId !== player.sessionId), player]; return next; });
       sfx.join();
@@ -243,15 +252,14 @@ export default function ScribbleRoom() {
       }
     });
 
-    socket.on("lobby:error", ({ message }: { message: string }) => { setError(message);setPhase("lobby");sfx.fail(); });
 
     return () => {
-      socket.emit("lobby:leave-room", { roomId });
+      leave();
       socket.removeAllListeners();
       if (timerRef.current) clearInterval(timerRef.current);
       disconnectSocket();
     };
-  }, [roomId, session, showToast]);
+  }, [route, session, showToast]);
 
   // Auto-scroll chat
   useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages]);
@@ -305,11 +313,12 @@ export default function ScribbleRoom() {
   return (
     <div className="h-dvh flex flex-col relative gameSheet" style={{ maxHeight: "100dvh", overflow: "hidden" }}>
 
+      {connection && phase!=="lobby" && <div className="reconnectShade" role="status"><strong>{connection}</strong><Link href="/games/scribble">Leave game</Link></div>}
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between px-4 py-3 shrink-0 border-b" style={{ borderColor: "var(--border-subtle)" }}>
         <div className="navTools"><Link href="/games/scribble" className="flex items-center gap-1.5 hover:opacity-70 transition-opacity" onClick={() => sfx.click()}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
-          <span className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>Leave</span>
+          <span className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>{phase==="lobby"&&route==="quick"&&!error?"Cancel":"Leave"}</span>
         </Link><Settings/></div>
         <div className="text-center">
           <div className="flex items-center gap-1.5 justify-center">
@@ -350,7 +359,7 @@ export default function ScribbleRoom() {
 
       {/* Main */}
       <div className="relative z-10 flex flex-1 overflow-hidden">
-        {phase==="lobby"&&<MatchLobby {...match} error={error} code={roomCode} privateRoom={visibility==="private"} host={isHost} start={startGame} seconds={autoStartSeconds}/>}
+        {phase==="lobby"&&<MatchLobby {...match} connection={connection} error={error} code={roomCode} privateRoom={route!=="quick"&&visibility==="private"} host={isHost} start={startGame} seconds={autoStartSeconds}/>}
         {phase==="countdown"&&<div className="m-auto text-center"><p className="font-bold">Get ready</p><strong key={countdown} className="block text-7xl font-black text-emerald-700" style={{animation:"popScore .45s ease-out"}}>{countdown}</strong></div>}
         {/* === CHOOSING === */}
         {phase === "choosing" && (

@@ -1,6 +1,7 @@
 "use client";
 import Icon from "@/components/Icon";
 import Settings from "@/components/Settings";
+import {bindMatch} from "@/lib/matchConnection";
 import {MatchLobby,MatchResults} from "@/components/Match";
 import type {Recap,Standing} from "@playarena/shared";
 
@@ -27,12 +28,14 @@ interface Guess { word: string; feedback: LetterFeedback[]; }
 export default function MultiplayerWordlePage() {
   const params = useParams<{ roomId: string }>();
   const router = useRouter();
-  const roomId = params.roomId;
+  const route = params.roomId;
+  const [roomId,setRoomId] = useState(route);
+  const [connection,setConnection] = useState("");
   const session = useSessionStore((s) => s.session);
 
   const [phase, setPhase] = useState<Phase>("lobby");
   const [players, setPlayers] = useState<Player[]>([]);
-  const [visibility, setVisibility] = useState<"public" | "private">("private");
+  const [visibility, setVisibility] = useState<"public" | "private">(route==="quick"?"public":"private");
   const [roomCode, setRoomCode] = useState<string | null>(null);
   const [autoStartSeconds, setAutoStartSeconds] = useState<number | null>(null);
   const [countdown, setCountdown] = useState(3);
@@ -79,9 +82,22 @@ export default function MultiplayerWordlePage() {
     const socket = connectSocket();
     socketRef.current = socket;
 
-    const join=()=>socket.emit("lobby:join-room",{roomId})
-    if(socket.connected)join()
-    socket.on("connect",join)
+    const leave = bindMatch(socket, {
+      game:"wordle",route,status:setConnection,
+      joined(room){
+        setRoomId(room.id);
+        setError("");setPlayers(room.players);
+        setVisibility(room.visibility);setRoomCode(room.code);
+        if(room.status==="waiting"){
+          setPhase("lobby");setVotes([]);setAutoStartSeconds(null);
+        }
+        sfx.join();
+      },
+      failed(message){
+        if(timerRef.current)clearInterval(timerRef.current);
+        setError(message);setPhase("lobby");setPlayers([]);setRoomCode(null);
+      }
+    });
     socket.on("lobby:votes",data=>setVotes(data.votes))
     socket.on("lobby:reset",()=>{setPhase("lobby");setAutoStartSeconds(null);if(timerRef.current)clearInterval(timerRef.current)})
     function clock(seconds:number){
@@ -96,12 +112,6 @@ export default function MultiplayerWordlePage() {
       },200)
     }
 
-    socket.on("lobby:room-joined", ({ room }) => {
-      setError("");setPlayers(room.players);
-      setVisibility(room.visibility);
-      if (room.code) setRoomCode(room.code);
-      sfx.join();
-    });
     socket.on("lobby:player-joined", ({ player }) => {
       setPlayers((prev) => [...prev.filter((p) => p.sessionId !== player.sessionId), player]);
       sfx.join();
@@ -193,16 +203,15 @@ export default function MultiplayerWordlePage() {
       showToast(`${hint} ${penalty > 0 ? `(-${penalty}pts)` : "(free)"}`, 3000);
     });
     socket.on("wordle:error", ({ message }) => { showToast(message, 2000); sfx.fail(); setPendingWord(null); setGuesses((prev) => prev.filter((g) => g.feedback.length > 0)); });
-    socket.on("lobby:error", ({ message }) => { setError(message);setPhase("lobby");sfx.fail(); });
     socket.on("chat:message", (msg) => { setMessages((prev) => [...prev.slice(-49), msg]); sfx.send(); });
 
     return () => {
-      socket.emit("lobby:leave-room", { roomId });
+      leave();
       socket.removeAllListeners();
       if (timerRef.current) clearInterval(timerRef.current);
       disconnectSocket();
     };
-  }, [roomId, session, showToast]);
+  }, [route, session, showToast]);
 
   const isHost = players.find((p) => p.sessionId === session?.sessionId)?.isHost ?? false;
   const startGame = () => { socketRef.current?.emit("lobby:start-game", { roomId }); sfx.click(); };
@@ -262,13 +271,14 @@ export default function MultiplayerWordlePage() {
   return (
     <div className="min-h-screen flex flex-col relative gameSheet">
 
+      {connection && phase!=="lobby" && <div className="reconnectShade" role="status"><strong>{connection}</strong><Link href="/games/wordle">Leave game</Link></div>}
       {/* Header */}
       <header className="relative z-10 w-full flex items-center justify-between px-4 sm:px-6 py-3 border-b" style={{ borderColor: "var(--border-subtle)" }}>
         <div className="navTools"><Link href="/games/wordle" className="flex items-center gap-1.5 hover:opacity-80 transition-opacity" onClick={() => sfx.click()}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="15 18 9 12 15 6"/>
           </svg>
-          <span className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>Leave</span>
+          <span className="text-sm font-bold" style={{ color: "var(--text-muted)" }}>{phase==="lobby"&&route==="quick"&&!error?"Cancel":"Leave"}</span>
         </Link><Settings/></div>
         <div className="text-center">
           <div className="flex items-center gap-2 justify-center">
@@ -283,14 +293,14 @@ export default function MultiplayerWordlePage() {
             </span>
           )}
         </div>
-        <button onClick={() => { setChatOpen(!chatOpen); sfx.click(); }}
+        {phase==="playing" ? <button onClick={() => { setChatOpen(!chatOpen); sfx.click(); }}
           className="btn-game text-xs px-3 py-1.5 rounded-xl font-bold cursor-pointer"
           style={{ background: chatOpen ? "var(--bg-elevated)" : "var(--bg-tertiary)", color: "var(--text-secondary)" }}>
           Chat
           {messages.length > 0 && (
             <span className="ml-1 text-[10px] font-black" style={{ color: "var(--accent-warm)" }}>{messages.length}</span>
           )}
-        </button>
+        </button> : <span className="w-24" aria-hidden="true"/>}
       </header>
 
       {/* Toast */}
@@ -308,7 +318,7 @@ export default function MultiplayerWordlePage() {
 
       <div className="relative z-10 flex-1 flex">
         <div className="soloArea flex-1 flex flex-col items-center justify-center gap-3 px-2 py-3 min-w-0">
-          {phase==="lobby"&&<MatchLobby {...match} error={error} code={roomCode} privateRoom={visibility==="private"} host={isHost} start={startGame} seconds={autoStartSeconds}/>}
+          {phase==="lobby"&&<MatchLobby {...match} connection={connection} error={error} code={roomCode} privateRoom={route!=="quick"&&visibility==="private"} host={isHost} start={startGame} seconds={autoStartSeconds}/>}
         {phase==="countdown"&&<div className="m-auto text-center"><p className="font-bold">Get ready</p><strong key={countdown} className="block text-7xl font-black text-emerald-700" style={{animation:"popScore .45s ease-out"}}>{countdown}</strong></div>}
         {phase === "playing" && (
             <>
@@ -374,7 +384,7 @@ export default function MultiplayerWordlePage() {
         )}
 
         {/* Chat panel — sidebar on desktop, bottom sheet on mobile */}
-        {chatOpen && (
+        {phase==="playing" && chatOpen && (
           <aside className="hidden lg:flex flex-col w-64 border-l" style={{ borderColor: "var(--border-subtle)", background: "var(--bg-secondary)" }}>
             <div className="flex-1 overflow-y-auto p-3 space-y-2">
               {messages.length === 0 && (
@@ -405,7 +415,7 @@ export default function MultiplayerWordlePage() {
 
       {/* Mobile chat bottom sheet */}
       <AnimatePresence>
-        {chatOpen && (
+        {phase==="playing" && chatOpen && (
           <>
             <motion.div className="lg:hidden fixed inset-0 z-40" style={{ background: "rgba(0,0,0,0.5)" }}
               initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}

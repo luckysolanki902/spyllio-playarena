@@ -29,6 +29,11 @@ export default function Lobby({ game }: { game: Game }) {
     if (busy || !token) return;
     setBusy(mode);
     setError("");
+    if (mode === "public") {
+      sfx.click();
+      router.push("/games/" + game + "/quick");
+      return;
+    }
     const signal = AbortSignal.timeout(75000);
     async function request(path: string, body?: object) {
       const res = await fetch(API + path, {
@@ -98,10 +103,10 @@ export default function Lobby({ game }: { game: Game }) {
             className="action"
             onClick={() => play("public")}
           >
-            {busy === "public" ? "Finding a match…" : "Quick match"}{" "}
+            {busy === "public" ? "Finding opponents…" : "Quick match"}{" "}
             <span>→</span>
           </button>
-          <p className="matchNote">Duel or join a group</p>
+          <p className="matchNote">1v1 or group match</p>
           <button disabled={!!busy} onClick={() => play("private")}>
             {busy === "private" ? "Creating…" : "Create private room"}{" "}
             <span>+</span>
